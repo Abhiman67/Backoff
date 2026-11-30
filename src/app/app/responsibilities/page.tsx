@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -15,6 +16,7 @@ type Routine = {
 type AgentOpt = { id: string; name: string };
 
 export default function ResponsibilitiesPage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [agents, setAgents] = useState<AgentOpt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,8 +34,8 @@ export default function ResponsibilitiesPage() {
   const load = useCallback(async () => {
     try {
       const [rRes, aRes] = await Promise.all([
-        fetch("/api/responsibilities", { cache: "no-store" }),
-        fetch("/api/agents?view=roster", { cache: "no-store" }),
+        workspaceFetch("/api/responsibilities", { cache: "no-store" }),
+        workspaceFetch("/api/agents?view=roster", { cache: "no-store" }),
       ]);
       if (!rRes.ok) throw new Error("Could not load routines.");
       setRoutines((await rRes.json()).responsibilities ?? []);
@@ -44,7 +46,7 @@ export default function ResponsibilitiesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [workspaceFetch]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -52,7 +54,7 @@ export default function ResponsibilitiesPage() {
   }, [load]);
 
   async function call(path: string, method = "POST", body?: unknown) {
-    const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const res = await workspaceFetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
       throw new Error(d.error?.message ?? "Action failed.");
@@ -123,6 +125,7 @@ export default function ResponsibilitiesPage() {
       <div className="page-head">
         <div>
           <h1>Routines</h1>
+      <p>Routines run on the hosted service using its AI configuration, even when the Mac app is closed. The Mac default is for interactive actions; desktop scheduling is unavailable. Failed scheduled runs appear here and in notifications.</p>
           <p>Background checks your agents run on a schedule. Suggest-only by default — writes always pause for approval.</p>
         </div>
         <button type="button" onClick={() => void pauseAll()} className="button secondary sm">Pause all</button>

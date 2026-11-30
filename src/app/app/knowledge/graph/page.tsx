@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ type Note = { id: string; name: string; outgoingLinks?: { toId: string; label: s
 export default function KnowledgeGraphPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState("");
-  useEffect(() => { fetch("/api/notes?take=500").then(async (r) => { if (!r.ok) throw new Error("Could not load note graph."); setNotes((await r.json()).notes ?? []); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load note graph.")); }, []);
+  useEffect(() => { workspaceFetch("/api/notes?take=500").then(async (r) => { if (!r.ok) throw new Error("Could not load note graph."); setNotes((await r.json()).notes ?? []); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load note graph.")); }, []);
   if (error) return <main className="p-8"><ErrorState message={error} retry={() => window.location.reload()} /></main>;
   const byId = new Map(notes.map((n) => [n.id, n]));
   const linked = notes.filter((n) => (n.incomingLinks?.length ?? 0) + (n.outgoingLinks?.length ?? 0) > 0);

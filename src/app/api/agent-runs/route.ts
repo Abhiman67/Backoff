@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { requestsResume } from "@/lib/agents/workspace-plan";
 import { createRun, executeRun } from "@/lib/agents/orchestrator";
 import { getOwnedRunSteps } from "@/lib/agents/run-views";
 import { apiError, runError } from "@/lib/api-errors";
 import { rateLimitDistributed } from "@/lib/rate-limit";
 
 const bodySchema = z.object({
+  executor: z.enum(["hosted", "desktop"]).optional(),
   agentId: z.string().min(1).max(64),
   goal: z.string().min(1).max(1000),
   conversationId: z.string().min(1).max(64).optional(),
@@ -23,9 +25,11 @@ export async function POST(req: Request) {
   if (!(await rateLimitDistributed(`agent-run:${u.id}`, 20))) return apiError("RATE_LIMITED", "Too many runs.", 429);
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return apiError("INVALID_INPUT", "Invalid run request.", 400);
+  if (req.headers.get("user-agent")?.includes("VidyaSarthiDesktop/") && parsed.data.executor !== "desktop") return apiError("DESKTOP_REQUIRED", "Use your saved Mac AI connection for planning.", 409);
   try {
     const run = await createRun(u.id, parsed.data);
-    const executed = await executeRun(run.id, u.id);
+    const localTemplate = requestsResume(run.goal) && /\bplaceholder\b/i.test(run.goal);
+    const executed = parsed.data.executor === "desktop" && !localTemplate ? run : await executeRun(run.id, u.id);
     const steps = await getOwnedRunSteps(run.id);
     return NextResponse.json({ run: executed, steps }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (e) {

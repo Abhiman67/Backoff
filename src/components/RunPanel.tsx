@@ -1,4 +1,7 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
+import { submitDesktopFeature } from "@/lib/desktop/submit-feature";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApprovalCard } from "./ApprovalCard";
@@ -61,7 +64,7 @@ async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 30000)
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
+    const res = await workspaceFetch(url, { ...init, signal: controller.signal });
     const data = await res.json().catch(() => ({}));
     return { res, data } as const;
   } finally {
@@ -112,12 +115,17 @@ export function RunPanel({ agentId, conversationId, projectId }: { agentId: stri
       const { res, data } = await fetchJson("/api/agent-runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId, goal: goal.trim(), conversationId: conversationId || undefined, projectId: projectId || undefined }),
+        body: JSON.stringify({ executor: isDesktopWorkspace() ? "desktop" : "hosted", agentId, goal: goal.trim(), conversationId: conversationId || undefined, projectId: projectId || undefined }),
       }, 90_000);
       if (handleAuth(res)) return;
       if (!res.ok) throw new Error(data.error?.message ?? "Run failed");
       setRun(data.run);
       setSteps(data.steps ?? []);
+      if (isDesktopWorkspace() && data.run.status === "queued") {
+        await submitDesktopFeature({ kind: "workspace_plan", runId: data.run.id, turnId: crypto.randomUUID() }, agentId);
+        const resumed = await fetchJson(`/api/agent-runs/${data.run.id}/resume`, { method: "POST" });
+        if (!resumed.res.ok) throw new Error(resumed.data.error?.message ?? "Could not execute the approved workspace plan.");
+      }
       setGoal("");
       // POST returns no approvals; load them for the approval-required state.
       await refresh(data.run.id);
@@ -135,6 +143,9 @@ export function RunPanel({ agentId, conversationId, projectId }: { agentId: stri
     setBusy(true);
     setError("");
     try {
+      if (path === "resume" && isDesktopWorkspace() && (run.status === "queued" || run.status === "failed")) {
+        throw new Error("Planning was interrupted. Start a new goal on this Mac; recover any saved response in AI Connections first.");
+      }
       const { res, data } = await fetchJson(`/api/agent-runs/${run.id}/${path}`, { method: "POST" });
       if (handleAuth(res)) return;
       if (!res.ok) throw new Error(data.error?.message ?? "Action failed");
@@ -239,6 +250,9 @@ export function RunPanel({ agentId, conversationId, projectId }: { agentId: stri
                   {s.title} — {STATUS_LABEL[s.status] ?? s.status}
                   {isCurrent && " ← current"}
                   {s.kind === "draft" && s.status === "completed" && <p>{s.description}</p>}
+                  {s.title === "Save draft to Files & notes" && s.status === "completed" && (
+                    <p><Link href="/app/files">Open Files &amp; notes →</Link></p>
+                  )}
                 </li>
               );
             })}

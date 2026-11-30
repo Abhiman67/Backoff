@@ -9,6 +9,7 @@ import { deriveMastery } from "@/lib/learning";
 import { chunkText } from "@/lib/chunking";
 
 export const POST = handleApi<{ id: string }>(async (_, { userId }, { id }) => {
+  if (_.headers.get("user-agent")?.includes("VidyaSarthiDesktop/")) throw new HttpError("DESKTOP_REQUIRED", 409, "Use your saved Mac AI connection for this action.");
   const task = await db.task.findFirst({ where: { id, ownerId: userId } });
   if (!task) throw notFound("Assignment");
   if (!task.subjectId) throw invalid("Link this assignment to a course before practice.");

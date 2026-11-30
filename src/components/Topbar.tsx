@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -84,7 +85,7 @@ function WorkspaceTopbar({ account, path }: { account: Account; path: string }) 
     const controller = new AbortController();
     async function refreshApprovals() {
       try {
-        const response = await fetch("/api/approvals?status=pending&take=5", {
+        const response = await workspaceFetch("/api/approvals?status=pending&take=5", {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -103,7 +104,7 @@ function WorkspaceTopbar({ account, path }: { account: Account; path: string }) 
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [path, notifOpen]);
+  }, [notifOpen]);
 
   // Global hotkey Cmd+K or Ctrl+K for search
   useEffect(() => {

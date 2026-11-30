@@ -8,6 +8,7 @@ export type RunContextInput = {
   projectId?: string;
   fileIds?: string[];
   currentGoal: string;
+  retrievalMode?: "semantic" | "lexical";
 };
 
 export type BoundedContext = {
@@ -54,7 +55,7 @@ export async function buildBoundedContext(input: RunContextInput): Promise<Bound
     if (!ownedFileIds.has(fid)) throw new Error("File not authorized");
   }
 
-  const top = await retrieveSourceChunks(input.userId, files, input.currentGoal, 5);
+  const top = await retrieveSourceChunks(input.userId, files, input.currentGoal, 5, input.retrievalMode);
   const citations = Array.from(
     new Map(top.filter((c) => c.fileId && c.fileName).map((c) => [c.fileId as string, { sourceId: c.fileId as string, label: c.fileName as string }])).values()
   ).slice(0, 3);

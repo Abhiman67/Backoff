@@ -1,0 +1,75 @@
+# Build and install the Mac app
+
+Latest local testing build (28 November): `release/navigation-ready/VidyaSarthi-darwin-arm64/VidyaSarthi.app`, with `release/navigation-ready/VidyaSarthi-1.0.0-arm64-unsigned.zip`. This supersedes the workspace-first local artifact and includes the shutdown race fix. See [navigation and shutdown verification](navigation-verification.md) for hosted deployment, test scope and checksum. The build remains unsigned and not notarized.
+
+VidyaSarthi targets Apple silicon M1 and later on macOS Sequoia 15 or later. It connects to a separately deployed workspace service. It does not bundle Next.js, a database, an offline model, or Codex CLI.
+
+## Build an unsigned review artifact
+
+On an Apple silicon Mac, install dependencies from the committed npm lockfile and build:
+
+```sh
+npm ci
+npm run desktop:package:review
+npm run desktop:inspect
+```
+
+The packaging script pins Electron 45.5.0 and Electron Packager 20.3.0. It stages an explicit runtime allowlist plus Zod, generates the icon from `desktop/icon.cjs`, and creates an arm64 app and ZIP under `release/`. App resources exclude service source, `.env`, databases, test scripts, user settings, keys, and project snapshots. The manifest and SHA-256 file accompany the ZIP.
+
+This is a reproducible build process with pinned inputs. ZIP timestamps and signatures can vary; it is not a claim of bit-identical archives. `desktop:inspect` checks the staged runtime allowlist, frozen origin, app identity, main binary architecture, app and helper minimum OS, icon and archive checksum.
+
+The review app uses `com.vidyasarthi.desktop.review`, separate app data, the name **VidyaSarthi Review**, and `https://release-review.invalid`. That placeholder cannot connect to an account. The artifact is for package inspection, not student distribution. It has no Developer ID signature or notarization. Electron tooling can add ad-hoc signatures needed for native execution; those are not a distribution signature.
+
+## Build for the hosted service
+
+Deploy the service's desktop routes and database migrations first, including `20261127120000_profile_timezone`. Set `DESKTOP_APP_ENABLED=true` on that service and configure its authentication origin. Do not run migration commands against a development student's database merely to build the Mac bundle.
+
+Supply the actual trusted HTTPS origin at build time:
+
+```sh
+VIDYASARTHI_RELEASE_ORIGIN=https://your-deployed-service.example npm run desktop:package
+```
+
+The packaged app reads its frozen `desktop/release-config.json`; a launch-time environment variable cannot redirect it to another service. Development uses `VIDYASARTHI_SERVICE_URL` and separate persistent sessions. The release identity is `com.vidyasarthi.desktop`, and its minimum OS is 15.0 for the app and helper apps. Keep that identity and the signing team stable across updates.
+
+## Sign and notarize
+
+Install the Developer ID Application signing identity in the build Mac's Keychain. Store notarization credentials with Apple's `xcrun notarytool store-credentials` under a named Keychain profile. Do not commit private keys, passwords or App Store Connect key files.
+
+```sh
+VIDYASARTHI_RELEASE_ORIGIN=https://your-deployed-service.example \
+VIDYASARTHI_SIGN_IDENTITY='Developer ID Application: Your Organization (TEAMID)' \
+VIDYASARTHI_NOTARY_PROFILE=vidyasarthi-release \
+npm run desktop:release
+```
+
+The build enables hardened runtime with the JIT entitlement required by Electron. It uses Electron Packager's signing and notarization integration, verifies the signature, validates the stapled ticket, and runs Gatekeeper assessment before writing the distribution ZIP. No release credentials were supplied during implementation, so this path is configured but has not been exercised with a real signing identity.
+
+The app does not request App Sandbox entitlements. Renderers use Electron sandboxing, context isolation and narrow IPC; Codex commands use a separate named filesystem profile. These are different controls. The separately installed CLI must remain executable on the signed app's host; verify this with the final signed artifact.
+
+See the [Electron Packager options](https://electron.github.io/packager/main/interfaces/Options.html) and [Apple notarization guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) for the release services used by this script.
+
+## Install a distributed release
+
+1. Download the signed, notarized arm64 ZIP from the published download location and verify its SHA-256 against the published checksum.
+2. Expand the archive and move **VidyaSarthi.app** to Applications. Open it normally. A review or unsigned artifact is not a substitute for a Gatekeeper-approved release.
+3. Choose **Connect in browser**, sign in yourself, and approve the pairing you initiated. The workspace opens automatically and the setup window hides. Later launches reopen the workspace using the saved session.
+4. Open **VidyaSarthi → AI Connections** to configure Gemini or install Codex CLI and run `codex login` in Terminal. Check the connection in AI Connections and save the default.
+5. In workspace Profile settings, select your IANA timezone or use the device timezone. Existing accounts default to UTC until configured.
+6. Click the menu bar icon to open Today. Right-click it for workspace, settings and Quit.
+
+Codex discovery checks `~/.local/bin/codex`, `~/.codex/bin/codex`, `/opt/homebrew/bin/codex` and `/usr/local/bin/codex`, or the chosen executable. It resolves symlinks to the real executable before applying runtime read permissions. The tested CLI is 0.172.0. The app checks required flags instead of assuming every future version is compatible.
+
+## Update or roll back
+
+Updates are manual in this release. No automatic update service or background downloader is configured. Finish or recover pending work, explicitly Quit from the menu, download and verify the next signed release, then replace the app in Applications. Account-scoped keys and encrypted recovery state stay in Application Support. Never copy development or review settings into the release directory.
+
+To roll back, Quit and replace the app with a previously verified signed version from the same signing team and bundle identity. Keep a protected backup of local recovery state before changing versions. Do not delete or downgrade the hosted database as part of replacing the app. If an older version cannot read newer recovery state, retain that data and use the newer version to sync or discard it explicitly.
+
+Before publishing, test a downloaded release on M1 with macOS 15 and on a newer supported macOS version. Exercise Google OAuth pairing, key save/remove across updates, GUI Codex discovery and inference, Today, sign-out, project approval and recovery, Gatekeeper, and a manual update. Those distribution and device tests remain external release work.
+
+## If the review app cannot sign in
+
+A window named **VidyaSarthi Review** uses a deliberately nonfunctional placeholder service address. `net::ERR_NAME_NOT_RESOLVED` in an older review build is a service-address failure before authentication, not a rejected password. Review builds now show an explicit notice and disable sign-in. A usable app must be rebuilt with the real trusted hosted origin, and that service must expose the desktop endpoints. Supplying a Gemini key or signing into Codex cannot fix a missing workspace service.
+
+Use `VIDYASARTHI_PACKAGE_OUTPUT` to build into a separate directory when preserving an existing artifact or a running review app.

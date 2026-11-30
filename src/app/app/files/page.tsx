@@ -1,6 +1,10 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
+import { submitDesktopFeature } from "@/lib/desktop/submit-feature";
+import { submitConversationTurn } from "@/lib/desktop/submit-turn";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/Dialog";
 
 type FileRow = { id: string; name: string; status: string; size: number; failureReason?: string | null };
@@ -12,7 +16,7 @@ const studyActions: { action: StudyAction; label: string }[] = [
 ];
 
 type StudyData = {
-  mode?: "ai" | "extractive" | "unavailable";
+  mode?: "ai" | "desktop-ai" | "extractive" | "unavailable";
   source?: { id: string; label: string };
   summary?: string;
   points?: string[];
@@ -34,6 +38,7 @@ function fmt(size: number) {
 }
 
 function studyModeLabel(mode: StudyData["mode"]) {
+  if (mode === "desktop-ai") return "Mac AI · source grounded";
   if (mode === "ai") return "AI · source grounded";
   if (mode === "extractive") return "Extracted from source";
   return "Text extraction needed";
@@ -160,8 +165,11 @@ function QuizDeck({ questions }: { questions: { q: string; hint?: string; answer
 }
 
 export default function FilesPage() {
+  const router = useRouter();
   const [files, setFiles] = useState<FileRow[]>([]);
   const [error, setError] = useState("");
+  const [askingFileId, setAskingFileId] = useState("");
+  const pendingAsk = useRef<{ fileId: string; agentId: string; conversationId: string; message: string; turnId: string } | null>(null);
   const [loadError, setLoadError] = useState("");
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [openPreview, setOpenPreview] = useState<string | null>(null);
@@ -178,7 +186,7 @@ export default function FilesPage() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/files");
+      const response = await workspaceFetch("/api/files");
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? "Could not load your files.");
       setFiles(data.files ?? []);
@@ -189,6 +197,52 @@ export default function FilesPage() {
       setLoadingFiles(false);
     }
   }, []);
+
+  async function askAgent(file: FileRow) {
+    if (askingFileId) return;
+    setAskingFileId(file.id);
+    setError("");
+    const message = `Please review the attached file “${file.name}”. Explain its key contents and answer with useful next steps. Use the file as your source and cite its name.`;
+    try {
+      let draft = pendingAsk.current;
+      if (!draft || draft.fileId !== file.id) {
+        let rosterResponse = await workspaceFetch("/api/agents?view=roster", { cache: "no-store" });
+        if (!rosterResponse.ok) throw new Error("Could not load your agents.");
+        let roster: { agents: { id: string; template: string }[] } = await rosterResponse.json();
+        let coach = roster.agents.find((agent) => agent.template === "study-coach");
+        if (!coach) {
+          const setup = await workspaceFetch("/api/agents/ensure", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goals: ["Study support"] }),
+          });
+          if (!setup.ok) throw new Error("Could not prepare Study Coach.");
+          rosterResponse = await workspaceFetch("/api/agents?view=roster", { cache: "no-store" });
+          if (!rosterResponse.ok) throw new Error("Could not load Study Coach.");
+          roster = await rosterResponse.json();
+          coach = roster.agents.find((agent) => agent.template === "study-coach");
+        }
+        if (!coach) throw new Error("Study Coach is unavailable. Try again.");
+        const conversationResponse = await workspaceFetch("/api/conversations", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agentId: coach.id }),
+        });
+        if (!conversationResponse.ok) throw new Error("Could not start an agent conversation.");
+        const { conversation }: { conversation: { id: string } } = await conversationResponse.json();
+        draft = { fileId: file.id, agentId: coach.id, conversationId: conversation.id, message, turnId: crypto.randomUUID() };
+        pendingAsk.current = draft;
+      }
+
+      const response = await submitConversationTurn(draft.conversationId, { kind: "chat", message: draft.message, attachmentIds: [file.id], turnId: draft.turnId });
+      if (!response.ok) {
+        const data: { error?: { message?: string } } = await response.json().catch(() => ({}));
+        throw new Error(data.error?.message ?? "Could not send this file to Study Coach.");
+      }
+      pendingAsk.current = null;
+      router.push(`/app/agents?${new URLSearchParams({ agent: draft.agentId, conversation: draft.conversationId })}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not ask an agent about this file.");
+    } finally {
+      setAskingFileId("");
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -201,7 +255,7 @@ export default function FilesPage() {
     const fd = new FormData();
     fd.append("file", f);
     try {
-      const res = await fetch("/api/files", { method: "POST", body: fd });
+      const res = await workspaceFetch("/api/files", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? "Upload failed. Please try again.");
       await load();
@@ -227,7 +281,7 @@ export default function FilesPage() {
     if (!fileToDelete) return;
     setDeletingFile(true);
     try {
-      await fetch(`/api/files/${fileToDelete.id}`, { method: "DELETE" });
+      await workspaceFetch(`/api/files/${fileToDelete.id}`, { method: "DELETE" });
       setFileToDelete(null);
       load();
     } finally {
@@ -241,7 +295,7 @@ export default function FilesPage() {
     setStudyLoading((current) => ({ ...current, [cacheKey]: true }));
     setStudyErrors((current) => ({ ...current, [cacheKey]: "" }));
     try {
-      const response = await fetch(`/api/files/${id}/study`, {
+      const response = isDesktopWorkspace() ? await submitDesktopFeature({ kind: "file_study", fileId: id, action, turnId: crypto.randomUUID() }) : await workspaceFetch(`/api/files/${id}/study`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
@@ -273,7 +327,7 @@ export default function FilesPage() {
       return;
     }
     if (!previews[id]) {
-      const res = await fetch(`/api/files/${id}`);
+      const res = await workspaceFetch(`/api/files/${id}`);
       const d = await res.json();
       setPreviews((p) => ({ ...p, [id]: d.file?.textContent ?? "No extracted text available." }));
     }
@@ -284,10 +338,10 @@ export default function FilesPage() {
     setError("");
     setPreviews((current) => ({ ...current, [id]: "Re-extracting readable text from this PDF…" }));
     try {
-      const response = await fetch(`/api/files/${id}`, { method: "POST" });
+      const response = await workspaceFetch(`/api/files/${id}`, { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message ?? "Could not re-extract this file.");
-      const preview = await fetch(`/api/files/${id}`);
+      const preview = await workspaceFetch(`/api/files/${id}`);
       const previewData = await preview.json();
       setPreviews((current) => ({ ...current, [id]: previewData.file?.textContent ?? "No readable text was found in this PDF." }));
       setOpenPreview(id);
@@ -322,6 +376,7 @@ export default function FilesPage() {
         <div className="files-dropzone-icon" aria-hidden="true">↥</div>
         <h2>{uploading ? "Uploading your file…" : draggingFile ? "Drop to upload" : "Add notes and study materials"}</h2>
         <p>{uploading ? "Keep this page open while we add it to your workspace." : "Drag a file here, or choose one from your device."}</p>
+        <p className="text-sm text-muted">Extraction, OCR and search indexing run on the workspace service. Indexing may use its OpenAI embedding connection. Study actions use your saved Mac AI connection in the desktop app.</p>
         <button type="button" className="button secondary sm" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
           Browse files
         </button>
@@ -384,7 +439,14 @@ export default function FilesPage() {
                         {studyLoading[`${f.id}:${action}`] ? action === "summarize" ? "Summarizing…" : action === "flashcards" ? "Making cards…" : "Making quiz…" : label}
                       </button>
                     ))}
-                    <Link href="/app/agents" className="file-action file-action-primary">Ask an agent</Link>
+                    <button
+                      type="button"
+                      className="file-action file-action-primary"
+                      onClick={() => void askAgent(f)}
+                      disabled={Boolean(askingFileId) || f.status !== "ready"}
+                    >
+                      {askingFileId === f.id ? "Sending to Study Coach…" : "Ask an agent"}
+                    </button>
                   </>
                 )}
                 <button

@@ -1,6 +1,7 @@
 "use client";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDialog, Dialog } from "@/components/Dialog";
 import Dropdown from "@/components/Dropdown";
 
@@ -62,6 +63,7 @@ function TaskMetricIcon({ kind }: { kind: "focus" | "deadline" | "momentum" | "a
 }
 
 export default function TasksPage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -109,13 +111,30 @@ export default function TasksPage() {
   const [studyProjectId, setStudyProjectId] = useState("");
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
 
-  const load = () => {
-    fetch("/api/tasks").then((r) => r.json()).then((d) => setTasks(d.tasks ?? []));
-    fetch("/api/projects?view=options").then((r) => r.json()).then((d) => setProjects(d.projects ?? []));
-    fetch("/api/subjects?view=options").then((r) => r.json()).then((d) => setSubjects(d.subjects ?? []));
-  };
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const responses = await Promise.all([
+        workspaceFetch("/api/tasks"),
+        workspaceFetch("/api/projects?view=options"),
+        workspaceFetch("/api/subjects?view=options"),
+      ]);
+      if (responses.some((response) => !response.ok)) throw new Error("Could not load workspace data. Please retry.");
+      const data = await Promise.all(responses.map((response) => response.json()));
+      setTasks(data[0].tasks ?? []);
+      setProjects(data[1].projects ?? []);
+      setSubjects(data[2].subjects ?? []);
+      setLoadError("");
+    } catch (cause) {
+      setLoadError(cause instanceof Error ? cause.message : "Could not load workspace data.");
+    }
+  }, [workspaceFetch]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    // Initial asynchronous list load, repeated only if the account-scoped request function changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s.name])), [subjects]);
@@ -191,7 +210,7 @@ export default function TasksPage() {
   // Create Task from Quick Bar
   async function create() {
     if (!title.trim()) return;
-    await fetch("/api/tasks", {
+    await workspaceFetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -214,7 +233,7 @@ export default function TasksPage() {
     setCourseError("");
     setIsCreatingCourse(true);
     try {
-      const response = await fetch("/api/subjects", {
+      const response = await workspaceFetch("/api/subjects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: courseName.trim(), code: courseCode.trim() || undefined }),
@@ -240,7 +259,7 @@ export default function TasksPage() {
     setIsSubmittingSchedule(true);
     setScheduleError("");
     try {
-      const response = await fetch("/api/tasks", {
+      const response = await workspaceFetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -272,7 +291,7 @@ export default function TasksPage() {
     if (selectedTask && selectedTask.id === t.id) {
       setSelectedTask({ ...selectedTask, status: nextStatus });
     }
-    await fetch("/api/tasks", {
+    await workspaceFetch("/api/tasks", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: t.id, status: nextStatus }),
@@ -282,7 +301,7 @@ export default function TasksPage() {
 
   // Update Task Properties (Reschedule, Priority, Project)
   async function updateTask(t: Task, updates: { dueDate?: string | null; priority?: "low" | "medium" | "high"; projectId?: string | null }) {
-    await fetch("/api/tasks", {
+    await workspaceFetch("/api/tasks", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: t.id, ...updates }),
@@ -296,7 +315,7 @@ export default function TasksPage() {
     if (!taskToDelete) return;
     setDeleting(true);
     try {
-      await fetch(`/api/tasks?id=${taskToDelete.id}`, { method: "DELETE" });
+      await workspaceFetch(`/api/tasks?id=${taskToDelete.id}`, { method: "DELETE" });
       setTaskToDelete(null);
       if (selectedTask?.id === taskToDelete.id) {
         setSelectedTask(null);
@@ -356,7 +375,7 @@ export default function TasksPage() {
 
       await Promise.all(
         planItems.map((item) =>
-          fetch("/api/tasks", {
+          workspaceFetch("/api/tasks", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -485,6 +504,7 @@ export default function TasksPage() {
 
   return (
     <>
+      {loadError && <p role="alert">{loadError} <button onClick={load}>Retry</button></p>}
       {/* Top Header */}
       <div className="page-head tasks-page-head">
         <div>

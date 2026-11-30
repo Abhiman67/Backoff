@@ -1,3 +1,4 @@
+import { validTimeZone } from "./time-zone";
 import { z } from "zod";
 
 export const signupSchema = z.object({
@@ -12,6 +13,7 @@ export const loginSchema = z.object({
 });
 
 export const profileSchema = z.object({
+  timeZone: z.string().max(100).refine(validTimeZone, "Choose a valid IANA timezone.").optional(),
   name: z.string().min(1).max(80).optional(),
   institution: z.string().max(160).optional(),
   degree: z.string().max(160).optional(),

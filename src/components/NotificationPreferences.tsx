@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import { useEffect, useState } from "react";
 
@@ -17,7 +18,7 @@ export function NotificationPreferences() {
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/profile/notifications", { cache: "no-store" })
+    void workspaceFetch("/api/profile/notifications", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message ?? "Could not load notification settings.");
@@ -34,7 +35,7 @@ export function NotificationPreferences() {
     setSaving(true);
     setMessage("");
     try {
-      const response = await fetch("/api/profile/notifications", {
+      const response = await workspaceFetch("/api/profile/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),

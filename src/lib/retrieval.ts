@@ -5,7 +5,7 @@ import { cosineSimilarity, embedTexts } from "@/lib/embeddings";
 type SourceFile = { id: string; name: string; textContent: string; createdAt: Date };
 export type RetrievedChunk = { id: string; fileId: string; fileName: string; index: number; content: string; embedding: unknown };
 
-export async function retrieveSourceChunks(ownerId: string, files: SourceFile[], query: string, limit = 5): Promise<RetrievedChunk[]> {
+export async function retrieveSourceChunks(ownerId: string, files: SourceFile[], query: string, limit = 5, mode: "semantic" | "lexical" = "semantic"): Promise<RetrievedChunk[]> {
   if (!files.length || !query.trim()) return [];
   const stored = await db.fileChunk.findMany({ where: { ownerId, fileId: { in: files.map((file) => file.id) } }, take: 300 });
   const names = new Map(files.map((file) => [file.id, file.name]));
@@ -21,7 +21,7 @@ export async function retrieveSourceChunks(ownerId: string, files: SourceFile[],
   const lexical = (findRelevantChunks(query, chunks.map((chunk) => ({ ...chunk, tokenEstimate: chunk.content.length / 4 })), 10) as (RetrievedChunk & { tokenEstimate: number })[])
     .filter((chunk) => terms.some((term) => chunk.content.toLowerCase().includes(term)));
   let ranked: RetrievedChunk[] = lexical;
-  if (chunks.some((chunk) => Array.isArray(chunk.embedding))) {
+  if (mode === "semantic" && chunks.some((chunk) => Array.isArray(chunk.embedding))) {
     try {
       const vector = (await embedTexts([query]))?.[0];
       if (vector) {

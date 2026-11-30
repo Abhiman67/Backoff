@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/Dialog";
@@ -10,11 +11,17 @@ export default function MemorySettings() {
   const [clearingId, setClearingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string>("");
   const [targetAgent, setTargetAgent] = useState<Agent | null>(null);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    fetch("/api/agents")
-      .then((r) => r.json())
-      .then((d) => setAgents(d.agents ?? []));
+    workspaceFetch("/api/agents")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load agents. Retry to manage their conversation history.");
+        const data = await response.json();
+        setAgents(data.agents ?? []);
+        setLoadError("");
+      })
+      .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : "Could not load agents."));
   }, []);
 
   async function handleConfirmClear() {
@@ -24,13 +31,18 @@ export default function MemorySettings() {
     setClearingId(agentId);
     setFeedback("");
     try {
-      const list = await fetch(`/api/agents/${agentId}/conversations`).then((r) => r.json());
-      const convs = list.conversations ?? [];
-      for (const c of convs) {
-        await fetch(`/api/conversations/${c.id}`, { method: "DELETE" });
+      const listResponse = await workspaceFetch(`/api/agents/${agentId}/conversations?take=100`);
+      if (!listResponse.ok) throw new Error("Could not load this agent's conversations.");
+      const list = await listResponse.json();
+      if (list.nextCursor) throw new Error("This agent has more than 100 conversations. Delete them from the conversation list in smaller batches.");
+      for (const conversation of list.conversations ?? []) {
+        const response = await workspaceFetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });
+        if (!response.ok) throw new Error(`Stopped after deleting some conversations. Could not delete ${conversation.title}.`);
       }
-      setFeedback(`Memory and conversation history cleared for ${agentName}.`);
+      setFeedback(`Conversation history cleared for ${agentName}.`);
       setTargetAgent(null);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not clear conversation history.");
     } finally {
       setClearingId(null);
     }
@@ -52,7 +64,7 @@ export default function MemorySettings() {
           </div>
           <div>
             <h1>Agent memory and context</h1>
-            <p>Control what your agents remember. You can reset an agent&apos;s memory anytime.</p>
+            <p>Review the project and conversation context agents can use. Clear an agent&apos;s conversation history here.</p>
           </div>
         </div>
       </div>
@@ -60,9 +72,11 @@ export default function MemorySettings() {
       <div className="panel" style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 14, margin: "0 0 6px" }}>How VidyaSarthi memory works</h3>
         <p style={{ fontSize: 13, lineHeight: 1.6, margin: 0 }}>
-          Agents access your active project milestones, uploaded lecture notes, and recent conversation history to provide accurate, grounded assistance. Custom instructions never override safety and approval rules.
+          Agents can receive project milestones, uploaded notes, and recent conversation history as context. Clearing history deletes conversations only. It does not delete projects, files, or other workspace data. Custom instructions do not override safety and approval rules.
         </p>
       </div>
+
+      {loadError && <p role="alert">{loadError} <button type="button" onClick={() => { setLoadError(""); workspaceFetch("/api/agents").then(async response => { if (!response.ok) throw new Error("Could not load agents."); setAgents((await response.json()).agents ?? []); }).catch(() => setLoadError("Could not load agents. Retry.")); }}>Retry</button></p>}
 
       {feedback && (
         <div className="panel" style={{ marginBottom: 16 }}>
@@ -108,7 +122,7 @@ export default function MemorySettings() {
         onClose={() => setTargetAgent(null)}
         onConfirm={handleConfirmClear}
         title={`Reset memory for ${targetAgent?.name}?`}
-        description={`Are you sure you want to delete all stored conversations, past reflections, and context for ${targetAgent?.name}? This agent will restart with fresh memory.`}
+        description={`Delete up to 100 conversations belonging to ${targetAgent?.name}? This does not delete projects, files, or other workspace data.`}
         confirmText="Clear Memory"
         cancelText="Cancel"
         variant="danger"

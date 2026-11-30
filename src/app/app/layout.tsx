@@ -7,7 +7,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return (
-    <AppShell account={{ name: user.name, email: user.email }}>
+    <AppShell account={{ id: user.id, name: user.name, email: user.email }}>
       <ErrorBoundary>{children}</ErrorBoundary>
     </AppShell>
   );

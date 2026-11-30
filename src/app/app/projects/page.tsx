@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Dropdown from "@/components/Dropdown";
 
@@ -11,19 +12,37 @@ const BAR = ["var(--color-brand)", "#86c8d2", "#a7c99d"];
 const TAG_BG: Record<string, string> = { major: "#f0ece2", placement: "#dff3f5", semester: "#e4f0df", hackathon: "#ffe0d6" };
 
 export default function ProjectsPage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [projects, setProjects] = useState<Project[]>([]);
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<FileRow[]>([]);
   const [name, setName] = useState("");
-  const load = () => {
-    fetch("/api/projects").then((r) => r.json()).then((d) => setProjects(d.projects ?? []));
-    fetch("/api/agents?view=roster").then((r) => r.json()).then((d) => setAgents(d.agents ?? []));
-    fetch("/api/files?view=options&take=2").then((r) => r.json()).then((d) => setFiles(d.files ?? []));
-  };
-  useEffect(() => { load(); }, []);
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const responses = await Promise.all([
+        workspaceFetch("/api/projects"),
+        workspaceFetch("/api/agents?view=roster"),
+        workspaceFetch("/api/files?view=options&take=2"),
+      ]);
+      if (responses.some((response) => !response.ok)) throw new Error("Could not load workspace data. Please retry.");
+      const data = await Promise.all(responses.map((response) => response.json()));
+      setProjects(data[0].projects ?? []);
+      setAgents(data[1].agents ?? []);
+      setFiles(data[2].files ?? []);
+      setLoadError("");
+    } catch (cause) {
+      setLoadError(cause instanceof Error ? cause.message : "Could not load workspace data.");
+    }
+  }, [workspaceFetch]);
+  useEffect(() => {
+    // Initial asynchronous list load, repeated only if the account-scoped request function changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
   async function create() {
     if (!name.trim()) return;
-    await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+    await workspaceFetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
     setName("");
     load();
   }
@@ -32,11 +51,12 @@ export default function ProjectsPage() {
     const raw = (proj as unknown as { linkedAgentIds?: unknown })?.linkedAgentIds;
     const linked: string[] = Array.isArray(raw) ? (raw as string[]) : [];
     if (!linked.includes(agentId)) linked.push(agentId);
-    await fetch(`/api/projects/${pid}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkedAgentIds: linked }) });
+    await workspaceFetch(`/api/projects/${pid}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ linkedAgentIds: linked }) });
     load();
   }
   return (
     <>
+      {loadError && <p role="alert">{loadError} <button onClick={load}>Retry</button></p>}
       <div className="page-head">
         <div>
           <h1>Projects</h1>

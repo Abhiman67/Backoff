@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import { linkGoogleAccount } from "./google-actions";
 
 const emptyForm = {
+  timeZone: "UTC",
   name: "",
   institution: "",
   degree: "",
@@ -21,6 +23,7 @@ const profileResponse = z.object({
     googleLinked: z.boolean(),
     googleAvailable: z.boolean(),
     profile: z.object({
+      timeZone: z.string(),
       institution: z.string().nullable(),
       degree: z.string().nullable(),
       semester: z.string().nullable(),
@@ -53,7 +56,7 @@ export default function ProfileSettings() {
     const controller = new AbortController();
     async function loadProfile() {
       try {
-        const response = await fetch("/api/profile", { signal: controller.signal, cache: "no-store" });
+        const response = await workspaceFetch("/api/profile", { signal: controller.signal, cache: "no-store" });
         if (response.status === 401) {
           router.push("/login");
           return;
@@ -63,6 +66,7 @@ export default function ProfileSettings() {
         if (controller.signal.aborted) return;
         const profile = {
           name: user.name,
+          timeZone: user.profile?.timeZone ?? "UTC",
           institution: user.profile?.institution ?? "",
           degree: user.profile?.degree ?? "",
           semester: user.profile?.semester ?? "",
@@ -87,7 +91,7 @@ export default function ProfileSettings() {
     const submitted = form;
     setSaveState("saving");
     try {
-      const response = await fetch("/api/profile", {
+      const response = await workspaceFetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(submitted),
@@ -123,6 +127,7 @@ export default function ProfileSettings() {
 
       {google.available && (
         <form action={linkGoogleAccount} className="panel mb-4">
+
           <h2 className="text-base font-bold">Google sign-in</h2>
           {google.linked ? <p className="text-sm text-muted">Google is linked to this account.</p> : (
             <>
@@ -137,6 +142,10 @@ export default function ProfileSettings() {
       <form onSubmit={save} onChange={() => {
         if (saveState === "error") setSaveState("idle");
       }} className="panel card form-card">
+        <label style={{ display: "block", marginBottom: 16 }}>Timezone for Today
+          <input value={form.timeZone} onChange={event => setForm({ ...form, timeZone: event.target.value })} placeholder="Asia/Kolkata" required />
+          <button type="button" className="button secondary sm" onClick={() => setForm({ ...form, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })}>Use this device’s timezone</button>
+        </label>
         <div className="field">
           <label>
             Account email (read-only)

@@ -16,6 +16,8 @@ import { buildBoundedContext } from "@/lib/agents/context";
 import { enqueue } from "@/lib/jobs/queue";
 import "@/lib/jobs/processors";
 import { assertRunTransition } from "@/lib/agents/state-machine";
+import { createDraftTool } from "@/lib/tools/internal";
+import { placeholderResumeSteps, requestsResume } from "@/lib/agents/workspace-plan";
 
 const stamp = Date.now().toString(36);
 let uid1 = "";
@@ -162,6 +164,33 @@ describe("file retrieval with citations", () => {
 });
 
 describe("file pipeline: uploaded → ready, soft delete", () => {
+  it("builds a placeholder-only resume without student facts", () => {
+    expect(requestsResume("create cv for sde role")).toBe(true);
+    const steps = placeholderResumeSteps();
+    const body = JSON.stringify(steps);
+    expect(steps).toHaveLength(2);
+    expect(body).toContain("[YOUR NAME]");
+    expect(body).toContain("[List languages you can discuss confidently]");
+    expect(body).not.toContain("Python");
+    expect(body).not.toContain("[Number] years of experience");
+  });
+
+  it("persists draft-only agent output as an editable note and updates it on retry", async () => {
+    const ctx = { ownerId: uid1, agentId, runId: `resume-${stamp}` };
+    const first = createDraftTool.inputSchema.parse({ title: "SDE Resume", body: "# Resume\n\nFirst draft." });
+    const created = await createDraftTool.execute(first, ctx);
+    const second = createDraftTool.inputSchema.parse({ title: "SDE Resume", body: "# Resume\n\nRevised draft." });
+    const updated = await createDraftTool.execute(second, ctx);
+
+    expect(updated).toEqual({ fileId: created.fileId, name: "SDE Resume.md" });
+    const note = await db.file.findFirstOrThrow({ where: { id: created.fileId, ownerId: uid1 } });
+    expect(note.mimeType).toBe("text/markdown");
+    expect(note.folder).toBe("Career");
+    expect(note.textContent).toContain("Revised draft");
+    expect(await db.file.count({ where: { ownerId: uid1, storageKey: `agent-draft:${ctx.runId}` } })).toBe(1);
+    expect(await db.file.findFirst({ where: { id: created.fileId, ownerId: uid2 } })).toBeNull();
+  });
+
   it("extracts, chunks and marks ready", async () => {
     const { enqueue } = await import("@/lib/jobs/queue");
     const file = await db.file.create({

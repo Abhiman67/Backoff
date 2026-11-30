@@ -1,5 +1,8 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
+import { submitDesktopFeature } from "@/lib/desktop/submit-feature";
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import type { PracticeQuestion } from "@/lib/assignments";
@@ -28,7 +31,7 @@ export default function AssignmentPage({ params }: { params: Promise<{ id: strin
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch(`/api/assignments/${id}`, { cache: "no-store" });
+      const response = await workspaceFetch(`/api/assignments/${id}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load this assignment.");
       const payload = await response.json() as Payload;
       setData(payload);
@@ -50,7 +53,7 @@ export default function AssignmentPage({ params }: { params: Promise<{ id: strin
     const timer = window.setInterval(async () => {
       if (Date.now() >= deadline) window.clearInterval(timer);
       try {
-        const response = await fetch(`/api/assignments/${id}`, { cache: "no-store", signal: controller.signal });
+        const response = await workspaceFetch(`/api/assignments/${id}`, { cache: "no-store", signal: controller.signal });
         if (!response.ok) return;
         const updated = await response.json() as Payload;
         if (controller.signal.aborted) return;
@@ -63,14 +66,14 @@ export default function AssignmentPage({ params }: { params: Promise<{ id: strin
   }, [id, processingAttachments]);
   useEffect(() => {
     if (!data?.task.subject?.classroomCourseId) return;
-    void fetch("/api/integrations/classroom/materials", { cache: "no-store" })
+    void workspaceFetch("/api/integrations/classroom/materials", { cache: "no-store" })
       .then((response) => response.ok ? response.json() : null)
       .then((payload) => setMaterials((payload?.materials ?? []).filter((item: Material) => item.courseId === data.task.subject?.classroomCourseId)))
       .catch(() => setMaterials([]));
   }, [data?.task.subject?.classroomCourseId]);
 
   async function request(path: string, method: string, body?: unknown) {
-    const response = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const response = method === "POST" && path.endsWith("/practice") && isDesktopWorkspace() ? await submitDesktopFeature({ kind: "practice", assignmentId: id, turnId: crypto.randomUUID() }) : await workspaceFetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error?.message ?? "Action failed. Please retry.");
     return payload;

@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +15,7 @@ const filesResponse = z.object({
 async function loadReadyFiles(cursor?: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ forChat: "1" });
   if (cursor) params.set("cursor", cursor);
-  const response = await fetch(`/api/files?${params}`, { signal, cache: "no-store" });
+  const response = await workspaceFetch(`/api/files?${params}`, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load files");
   return filesResponse.parse(await response.json());
 }

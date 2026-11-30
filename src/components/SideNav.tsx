@@ -1,7 +1,8 @@
 "use client";
 import { useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useWorkspaceFetch } from "./WorkspaceData";
 
 type NavLink = { label: string; href: string; icon: string };
 
@@ -43,6 +44,27 @@ function navState(path: string, href: string) {
   } satisfies React.AriaAttributes & { className?: string };
 }
 
+const tabReads: Record<string, string[]> = {
+  "/app/tasks": ["/api/tasks", "/api/projects?view=options", "/api/subjects?view=options"],
+  "/app/projects": ["/api/projects", "/api/agents?view=roster", "/api/files?view=options&take=2"],
+  "/app/learning": ["/api/subjects"],
+  "/app/knowledge": ["/api/notes?take=100&q=", "/api/files?view=options&take=6", "/api/subjects?view=options", "/api/projects?view=options", "/api/career/goals"],
+  "/app/career": ["/api/applications", "/api/files?view=options", "/api/career/goals"],
+  "/app/responsibilities": ["/api/responsibilities", "/api/agents?view=roster"],
+};
+
+function WorkspaceLink({ href, children, ...props }: React.ComponentProps<typeof Link>) {
+  const router = useRouter();
+  const request = useWorkspaceFetch();
+  function warm() {
+    if (typeof href !== "string" || !tabReads[href]) return;
+    // These pages are client-rendered. Do not retain server-rendered task snapshots.
+    router.prefetch(href);
+    for (const url of tabReads[href]) void request(url).catch(() => undefined);
+  }
+  return <Link {...props} href={href} onMouseEnter={warm} onFocus={warm}>{children}</Link>;
+}
+
 function NavSections({ groups, path, onNavigate }: {
   groups: typeof sections;
   path: string;
@@ -52,9 +74,9 @@ function NavSections({ groups, path, onNavigate }: {
     <div key={title} className="dash-nav-group" role="group" aria-label={title}>
       <div className="label" aria-hidden="true">{title}</div>
       {links.map(({ label, href, icon }) => (
-        <Link key={href} href={href} {...navState(path, href)} onClick={onNavigate}>
+        <WorkspaceLink key={href} href={href} {...navState(path, href)} onClick={onNavigate}>
           <span className="ic" aria-hidden="true">{icon}</span>{label}
-        </Link>
+        </WorkspaceLink>
       ))}
     </div>
   ));
@@ -80,9 +102,9 @@ export function MobileNav() {
   return (
     <nav className="mobile-nav" aria-label="Mobile workspace">
       {mobileLinks.map(({ label, href, icon }) => (
-        <Link key={href} href={href} {...navState(path, href)} onClick={closeMore}>
+        <WorkspaceLink key={href} href={href} {...navState(path, href)} onClick={closeMore}>
           <span aria-hidden="true">{icon}</span>{label}
-        </Link>
+        </WorkspaceLink>
       ))}
       <details ref={menu} className="mobile-nav-more" onKeyDown={(event) => {
         if (event.key !== "Escape" || !event.currentTarget.open) return;

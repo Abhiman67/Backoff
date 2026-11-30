@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/states";
@@ -28,7 +29,7 @@ export default function SubjectPage({ params }: { params: Promise<{ subjectId: s
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/subjects/${subjectId}`, { cache: "no-store" });
+      const res = await workspaceFetch(`/api/subjects/${subjectId}`, { cache: "no-store" });
       if (res.status === 404) throw new Error("Subject not found.");
       if (!res.ok) throw new Error("Could not load subject.");
       setSubject((await res.json()).subject);
@@ -46,7 +47,7 @@ export default function SubjectPage({ params }: { params: Promise<{ subjectId: s
   }, [load]);
 
   async function post(path: string, body: unknown, method = "POST") {
-    const res = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const res = await workspaceFetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
       throw new Error(d.error?.message ?? "Action failed.");
@@ -82,7 +83,7 @@ export default function SubjectPage({ params }: { params: Promise<{ subjectId: s
   }
 
   async function detachFile(fileId: string) {
-    await fetch(`/api/subjects/${subjectId}/files?fileId=${fileId}`, { method: "DELETE" });
+    await workspaceFetch(`/api/subjects/${subjectId}/files?fileId=${fileId}`, { method: "DELETE" });
     void load();
   }
 
@@ -209,7 +210,7 @@ function AttachFile({ subjectId, attached, onDone }: { subjectId: string; attach
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [pick, setPick] = useState("");
   useEffect(() => {
-    fetch("/api/files").then((r) => r.json()).then((d) => setFiles(d.files ?? [])).catch(() => undefined);
+    workspaceFetch("/api/files").then((r) => r.json()).then((d) => setFiles(d.files ?? [])).catch(() => undefined);
   }, []);
   const options = files.filter((f) => !attached.has(f.id));
   if (options.length === 0) return null;
@@ -224,7 +225,7 @@ function AttachFile({ subjectId, attached, onDone }: { subjectId: string; attach
       <button
         type="button" className="button sm" disabled={!pick}
         onClick={() => {
-          fetch(`/api/subjects/${subjectId}/files`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: pick }) }).then(() => {
+          workspaceFetch(`/api/subjects/${subjectId}/files`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: pick }) }).then(() => {
             setPick("");
             onDone();
           });

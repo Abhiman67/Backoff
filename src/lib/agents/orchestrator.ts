@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { assertRunTransition } from "./state-machine";
 import { z } from "zod";
-import { planWorkspaceRun } from "./workspace-plan";
+import { planWorkspaceRun, requestsResume, placeholderResumeSteps } from "./workspace-plan";
 import { getTool } from "@/lib/tools/registry";
 import { requiresApproval } from "@/lib/tools/permissions";
 import { APPROVAL_TTL_MS } from "@/lib/approvals";
@@ -44,7 +44,7 @@ export async function createRun(ownerId: string, req: AgentRunRequest) {
       status: "queued",
       conversationId: req.conversationId,
       projectId: req.projectId,
-      metadata: JSON.stringify({ contextFileIds: req.contextFileIds ?? [], routine: req.routine }),
+      metadata: JSON.stringify({ executor: req.executor ?? "hosted", contextFileIds: req.contextFileIds ?? [], routine: req.routine }),
     },
   });
   await trackUsage(ownerId, "agent_run_created");
@@ -70,7 +70,9 @@ export async function planRun(runId: string, ownerId: string) {
     contextFileIds: z.array(z.string()).default([]),
     routine: z.object({ canProposeTask: z.boolean() }).optional(),
   }).parse(JSON.parse(run.metadata));
-  const steps = await planWorkspaceRun({
+  const placeholder = requestsResume(run.goal) && /\bplaceholder\b/i.test(run.goal);
+  if (!placeholder && JSON.parse(run.metadata).executor === "desktop") throw new Error("Resume planning from the Mac app with your saved AI connection. Hosted planning is disabled for this run.");
+  const steps = placeholder ? placeholderResumeSteps() : await planWorkspaceRun({
     userId: ownerId,
     agentId: run.agentId,
     currentGoal: run.goal,
@@ -188,12 +190,15 @@ export async function executeRun(runId: string, ownerId: string) {
         }
 
         const call = await db.toolCall.create({
-          data: { ownerId, runId, stepId: step.id, toolName, risk: tool.risk, status: "running", input: JSON.stringify(toolInput).slice(0, 4000), startedAt: new Date() },
+          data: { ownerId, runId, stepId: step.id, toolName, risk: tool.risk, status: "running", input: JSON.stringify(toolInput).slice(0, 12_000), startedAt: new Date() },
         });
         const parsedInput = tool.inputSchema.parse(toolInput);
         const output = await tool.execute(parsedInput as never, { ownerId, agentId: active.agentId, runId, stepId: step.id });
         await db.toolCall.update({ where: { id: call.id }, data: { status: "completed", output: JSON.stringify(output).slice(0, 4000), completedAt: new Date() } });
-        await db.agentStep.update({ where: { id: step.id }, data: { status: "completed", output: JSON.stringify(output).slice(0, 4000), completedAt: new Date() } });
+        const completedDescription = toolName === "create_draft" && typeof output === "object" && output !== null && "name" in output
+          ? `Saved ${(output as { name: string }).name} to Files & notes → Career.`
+          : step.description;
+        await db.agentStep.update({ where: { id: step.id }, data: { status: "completed", description: completedDescription, output: JSON.stringify(output).slice(0, 4000), completedAt: new Date() } });
       } else {
         await db.agentStep.update({ where: { id: step.id }, data: { status: "completed", output: step.kind === "draft" ? step.description : `Done: ${step.title}`, completedAt: new Date() } });
       }

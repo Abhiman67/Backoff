@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useState } from "react";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
@@ -15,7 +16,7 @@ export default function PrivacySettings() {
     setExporting(true);
     setExportError("");
     try {
-      const response = await fetch("/api/privacy/export", { cache: "no-store" });
+      const response = await workspaceFetch("/api/privacy/export", { cache: "no-store" });
       if (!response.ok) throw new Error("Your export could not be prepared. Please try again.");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
@@ -34,16 +35,20 @@ export default function PrivacySettings() {
   async function deleteAccount() {
     setDeleting(true);
     setDeleteError("");
+    let deleted = false;
     try {
-      const res = await fetch("/api/profile", { method: "DELETE" });
+      const res = await workspaceFetch("/api/profile", { method: "DELETE" });
       if (res.ok) {
+        deleted = true;
         await signOut({ callbackUrl: "/" });
       } else {
-        setDeleteError("Failed to delete account. Please try again.");
+        setDeleteError("Account deletion failed. Retry or contact support before signing out.");
       }
+    } catch {
+      setDeleteError("Account deletion failed. Some stored files may still exist. Retry or contact support before signing out.");
     } finally {
       setDeleting(false);
-      setShowConfirmModal(false);
+      if (deleted) setShowConfirmModal(false);
     }
   }
 
@@ -64,7 +69,7 @@ export default function PrivacySettings() {
           </div>
           <div>
             <h1>Privacy, security and data</h1>
-            <p>You own your notes and data. Export or erase your information anytime.</p>
+            <p>Export your workspace data or permanently delete your account.</p>
           </div>
         </div>
       </div>
@@ -116,7 +121,7 @@ export default function PrivacySettings() {
           </div>
 
           <p style={{ fontSize: 13, color: "var(--color-muted)", lineHeight: 1.6, margin: "0 0 16px" }}>
-            Permanently delete your account and wipe all stored files, milestones, messages, and configurations. Active sessions will be terminated immediately.
+            Delete your account and its workspace records. File deletion depends on the configured storage service. Backups and audit records may follow separate retention periods.
           </p>
 
           {deleteError && (

@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -22,7 +23,7 @@ export function Recommendations({ compact = false }: { compact?: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/recommendations", { cache: "no-store" });
+      const res = await workspaceFetch("/api/recommendations", { cache: "no-store" });
       if (res.status === 401) {
         setError("Session expired.");
         return;
@@ -46,7 +47,7 @@ export function Recommendations({ compact = false }: { compact?: boolean }) {
   async function act(key: string, status: "accepted" | "dismissed", extra: Record<string, unknown> = {}) {
     setBusy(key);
     try {
-      const res = await fetch("/api/recommendations", {
+      const res = await workspaceFetch("/api/recommendations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, status, ...extra }),

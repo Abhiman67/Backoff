@@ -1,17 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { DEFAULT_CONVERSATION_TITLE, MAX_CONVERSATION_TITLE_LENGTH, titleFromFirstMessage } from "@/lib/conversation-title";
+import { DEFAULT_CONVERSATION_TITLE, MAX_CONVERSATION_TITLE_LENGTH } from "@/lib/conversation-title";
 import { REPLY_SOURCES_ROLE, replySourceRecordId, replySourcesSchema } from "@/lib/reply-sources";
-import { CLASSROOM_UPDATE_ROLE, assignmentQuestionPrefix, readThreadData, studyCoachThreadId, studyPlanSchema, STUDY_PLAN_ROLE } from "@/lib/study-coach-thread";
+import { CLASSROOM_UPDATE_ROLE, readThreadData, studyCoachThreadId, studyPlanSchema, STUDY_PLAN_ROLE } from "@/lib/study-coach-thread";
 import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { streamAi, sseEncode } from "@/lib/ai";
-import { trackUsage } from "@/lib/usage";
+import { sseEncode } from "@/lib/ai";
 import { rateLimitDistributed } from "@/lib/rate-limit";
 import { getQuota } from "@/lib/quotas";
 import { chatAttachmentIds } from "@/lib/chat-attachments";
-import { buildChatInput, findChatAssignment, saveStudyPlan } from "@/lib/agents/chat-context";
-import { chatTurnFilter, chatTurnSnapshot, getLatestChatTurn, queueChatTurn } from "@/lib/agents/chat-turn";
+import { findChatAssignment, saveStudyPlan } from "@/lib/agents/chat-context";
+import { chatTurnFilter, chatTurnSnapshot, getLatestChatTurn, queueChatTurn, executeChatTurn } from "@/lib/agents/chat-turn";
 import { dispatchChatTurn } from "@/lib/jobs/queue";
 import { getJobMode } from "@/lib/jobs/redis";
 import { logError } from "@/lib/observability/logger";
@@ -172,75 +171,27 @@ export const POST = handleApi<{ id: string }>(async (req, { userId }, params) =>
   }
   if (request.kind !== "chat") throw invalid("Select a Classroom assignment first");
   const { message } = request;
-  const sentAt = new Date();
-  const input = await buildChatInput({ conv, message, assignment, attachmentIds });
-
+  const job = await queueChatTurn({ userId, conversationId: id, turnId: randomUUID(), request });
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
-      let full = "";
       try {
-        for await (const e of streamAi(input)) {
-          if (e.type === "error") throw new Error(e.message);
-          if (e.type === "done") continue;
-          if (e.type === "message_delta") full += e.text;
-          if (e.type === "approval_required") {
-            const approval = await db.approval.create({
-              data: {
-                ownerId: userId,
-                agentId: conv.agentId,
-                title: `Approve: ${message.slice(0, 80)}`,
-                description: e.description,
-                payload: e.payload || "{}",
-              },
-            });
-            controller.enqueue(enc.encode(sseEncode({ ...e, approvalId: approval.id })));
-            continue;
-          }
-          controller.enqueue(enc.encode(sseEncode(e)));
-        }
-        if (!full.trim() || req.signal.aborted) throw new Error("Incomplete reply");
-        const { saved, conversation } = await db.$transaction(async (tx) => {
-          const untitled = await tx.conversation.findFirst({
-            where: { id, title: DEFAULT_CONVERSATION_TITLE },
-            select: { messages: {
-              where: { role: "user" },
-              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-              take: 1,
-              select: { content: true },
-            } },
-          });
-          if (untitled) {
-            await tx.conversation.updateMany({
-              where: { id, title: DEFAULT_CONVERSATION_TITLE },
-              data: { title: titleFromFirstMessage(untitled.messages[0]?.content ?? message) },
-            });
-          }
-          await tx.message.create({ data: {
-            ...(assignment ? { id: `${assignmentQuestionPrefix(assignment.id)}${randomUUID()}` } : {}),
-            conversationId: id, role: "user", content: message, createdAt: sentAt,
-          } });
-          const saved = await tx.message.create({ data: { conversationId: id, role: "assistant", content: full } });
-          if (input.contextFiles?.length) {
-            await tx.message.create({ data: {
-              id: replySourceRecordId(saved.id),
-              conversationId: id,
-              role: REPLY_SOURCES_ROLE,
-              content: JSON.stringify(input.contextFiles.map(({ id, name }) => ({ id, label: name }))),
-            } });
-          }
-          const conversation = await tx.conversation.update({
-            where: { id }, data: { updatedAt: new Date() }, select: { title: true, updatedAt: true },
-          });
-          return { saved, conversation };
+        const claimed = await db.jobRecord.updateMany({ where: { id: job.id, type: "agent.chat", status: "queued" }, data: { status: "running" } });
+        if (!claimed.count) throw new Error("This turn was already claimed.");
+        await executeChatTurn(job.id, JSON.parse(job.payload), async event => {
+          if (req.signal.aborted) throw new Error("Chat interrupted");
+          if (event.type === "done") return;
+          if (event.type === "approval_required") {
+            const approval = await db.approval.create({ data: { ownerId: userId, agentId: conv.agentId, title: `Approve: ${message.slice(0, 80)}`, description: event.description, payload: event.payload || "{}" } });
+            controller.enqueue(enc.encode(sseEncode({ ...event, approvalId: approval.id })));
+          } else controller.enqueue(enc.encode(sseEncode(event)));
         });
-        controller.enqueue(enc.encode(sseEncode({
-          type: "done", messageId: saved.id,
-          conversation: { title: conversation.title, updatedAt: conversation.updatedAt.toISOString() },
-        })));
-        await trackUsage(userId, "message");
+        const saved = await db.message.findFirstOrThrow({ where: { id: `chat-assistant-${job.id}`, conversationId: id } });
+        const conversation = await db.conversation.findUniqueOrThrow({ where: { id }, select: { title: true, updatedAt: true } });
+        controller.enqueue(enc.encode(sseEncode({ type: "done", messageId: saved.id, conversation: { title: conversation.title, updatedAt: conversation.updatedAt.toISOString() } })));
       } catch {
-        controller.enqueue(enc.encode(sseEncode({ type: "error", message: "AI failed. Retry." })));
+        await db.jobRecord.updateMany({ where: { id: job.id, status: "running" }, data: { status: "dead_letter", lastError: "Chat execution interrupted" } });
+        if (!req.signal.aborted) controller.enqueue(enc.encode(sseEncode({ type: "error", message: "AI failed. Retry." })));
       }
       controller.close();
     },

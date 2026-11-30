@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db as client } from "@/lib/db";
 import type { AgentTool, ToolContext } from "./types";
 import { createTaskTool, updateTaskTool } from "./internal/tasks";
+import { getQuota } from "@/lib/quotas";
 
 const getProfileTool: AgentTool<Record<string, never>, Record<string, unknown>> = {
   name: "get_profile",
@@ -117,12 +118,43 @@ const attachFileTool: AgentTool<{ projectId: string; fileId: string }, { ok: boo
   },
 };
 
-const createDraftTool: AgentTool<{ title: string; body: string }, { draft: string }> = {
+export const createDraftTool: AgentTool<{ title: string; body: string }, { fileId: string; name: string }> = {
   name: "create_draft",
-  description: "Create a text draft, never send",
+  description: "Save a private Markdown draft to the student's Files & notes",
   risk: "draft_only",
-  inputSchema: z.object({ title: z.string().min(1).max(160), body: z.string().min(1).max(4000) }),
-  execute: async (input) => ({ draft: `${input.title}\n\n${input.body.slice(0, 2000)}` }),
+  inputSchema: z.object({ title: z.string().trim().min(1).max(160), body: z.string().trim().min(1).max(10_000) }),
+  execute: async (input, ctx) => {
+    const db = ctx.tx ?? client;
+    const title = input.title.replace(/[\\/:*?"<>|]/g, "").trim();
+    const name = `${title.replace(/\.md$/i, "")}.md`;
+    const storageKey = ctx.runId ? `agent-draft:${ctx.runId}` : `agent-draft:${crypto.randomUUID()}`;
+    const existing = await db.file.findFirst({ where: { ownerId: ctx.ownerId, storageKey }, select: { id: true } });
+    if (existing) {
+      const updated = await db.file.update({
+        where: { id: existing.id },
+        data: { name, textContent: input.body, size: Buffer.byteLength(input.body), status: "ready", failureReason: null },
+        select: { id: true, name: true },
+      });
+      return { fileId: updated.id, name: updated.name };
+    }
+    const quota = await getQuota(ctx.ownerId, "files");
+    if (!quota.allowed) throw new Error("Your Files & notes storage is full. Delete a file before generating another draft.");
+    const file = await db.file.create({
+      data: {
+        ownerId: ctx.ownerId,
+        name,
+        mimeType: "text/markdown",
+        size: Buffer.byteLength(input.body),
+        status: "ready",
+        textContent: input.body,
+        storageKey,
+        folder: "Career",
+        tags: ["resume", "career", "agent-draft"],
+      },
+      select: { id: true, name: true },
+    });
+    return { fileId: file.id, name: file.name };
+  },
 };
 
 const createApprovalTool: AgentTool<{ title: string; description?: string }, { id: string }> = {

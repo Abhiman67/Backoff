@@ -27,18 +27,18 @@ export const PATCH = handleApi(async (req, { userId }) => {
   const body = await req.json();
   const parsed = profileSchema.safeParse(body);
   if (!parsed.success) throw invalid("Invalid input");
-  const { name, institution, degree, semester, goals, subjects, skills, interests, studyHours, careerTarget, onboardingDone } = parsed.data;
+  const { timeZone, name, institution, degree, semester, goals, subjects, skills, interests, studyHours, careerTarget, onboardingDone } = parsed.data;
   if (name) await db.user.update({ where: { id: userId }, data: { name } });
   await db.profile.upsert({
     where: { userId },
     create: {
-      userId, institution, degree, semester,
+      userId, timeZone, institution, degree, semester,
       goals: goals ?? [], subjects: subjects ?? [],
       skills: skills ?? [], interests: interests ?? [],
       studyHours, careerTarget, onboardingDone: !!onboardingDone,
     },
     update: {
-      institution, degree, semester,
+      timeZone, institution, degree, semester,
       ...(goals !== undefined ? { goals } : {}),
       ...(subjects !== undefined ? { subjects } : {}),
       ...(skills !== undefined ? { skills } : {}),

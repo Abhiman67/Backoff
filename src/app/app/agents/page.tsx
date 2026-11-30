@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ConfirmDialog, PromptDialog } from "@/components/Dialog";
@@ -12,6 +13,9 @@ import {
 import type { ReplySource } from "@/lib/reply-sources";
 import { ChatMessage } from "@/components/ChatMessage";
 import { z } from "zod";
+import { DesktopChatProgress } from "@/components/DesktopChatProgress";
+import { submitConversationTurn } from "@/lib/desktop/submit-turn";
+import type { ConversationTurnRequest } from "@/lib/desktop/chat-contract";
 import { MAX_CHAT_ATTACHMENTS, type ChatAttachment } from "@/lib/chat-attachments";
 
 const fileHandoffSchema = z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })).min(1).max(MAX_CHAT_ATTACHMENTS), prompt: z.string().min(1).max(500) });
@@ -22,10 +26,7 @@ type Message = { id?: string; role: "user" | "assistant" | typeof CLASSROOM_UPDA
 type Approval = { id: string; status: string };
 type Turn = { id: string; status: string };
 type Thread = { conversation: Conversation & { agentId: string; messages: Message[] }; approvals: Approval[]; turn: Turn | null };
-type TurnRequest =
-  | { kind: "chat"; message: string; assignmentId?: string; attachmentIds?: string[]; turnId: string }
-  | { kind: "study_plan"; assignmentId: string; turnId: string }
-  | { kind: "retry"; turnId: string };
+type TurnRequest = ConversationTurnRequest;
 
 const CLASSROOM_CHANGE_LABELS = {
   new: "New assignment",
@@ -40,7 +41,7 @@ const META: Record<string, [string, string]> = { "study-coach": ["◒", "yellow"
 const threadDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 async function fetchHistory(agentId: string, signal?: AbortSignal) {
-  const response = await fetch(`/api/agents/${agentId}/conversations`, { signal, cache: "no-store" });
+  const response = await workspaceFetch(`/api/agents/${agentId}/conversations`, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Could not load conversations.");
   const data: { conversations: Conversation[] } = await response.json();
   return data.conversations;
@@ -114,7 +115,7 @@ export default function AgentsPage() {
     setError("");
     setLoadingThread(true);
     try {
-      const response = await fetch(`/api/conversations/${id}?latest=1&turn=1`);
+      const response = await workspaceFetch(`/api/conversations/${id}?latest=1&turn=1`);
       if (!response.ok) throw new Error();
       const data: Thread = await response.json();
       if (version !== selection.current) return;
@@ -154,13 +155,13 @@ export default function AgentsPage() {
     const controller = new AbortController();
     void (async () => {
       async function roster(): Promise<Agent[]> {
-        const response = await fetch("/api/agents?view=roster", { signal: controller.signal });
+        const response = await workspaceFetch("/api/agents?view=roster", { signal: controller.signal });
         if (!response.ok) throw new Error("Could not load your agents.");
         return (await response.json()).agents;
       }
       let list = await roster();
       if (!list.length) {
-        const setup = await fetch("/api/agents/ensure", { method: "POST", body: "{}", signal: controller.signal });
+        const setup = await workspaceFetch("/api/agents/ensure", { method: "POST", body: "{}", signal: controller.signal });
         if (!setup.ok) throw new Error("Could not prepare agents.");
         list = await roster();
       }
@@ -237,7 +238,7 @@ export default function AgentsPage() {
       if (refreshing || document.visibilityState === "hidden") return;
       refreshing = true;
       try {
-        const response = await fetch(`/api/conversations/${conversationId}?latest=1&turn=1`, { signal: controller.signal });
+        const response = await workspaceFetch(`/api/conversations/${conversationId}?latest=1&turn=1`, { signal: controller.signal });
         if (!response.ok) return;
         const data: Thread = await response.json();
         if (!controller.signal.aborted) applyThread(data);
@@ -275,7 +276,7 @@ export default function AgentsPage() {
       }
       refreshing = true;
       try {
-        const response = await fetch(`/api/conversations/${classroomThreadId}?classroomActivity=1`, { signal: controller.signal });
+        const response = await workspaceFetch(`/api/conversations/${classroomThreadId}?classroomActivity=1`, { signal: controller.signal });
         if (!response.ok) return;
         const data: { updatedAt: string | null } = await response.json();
         if (controller.signal.aborted) return;
@@ -324,7 +325,7 @@ export default function AgentsPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/conversations", {
+      const response = await workspaceFetch("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agentId: id }),
@@ -358,7 +359,7 @@ export default function AgentsPage() {
     setRenaming(true);
     setRenameError("");
     try {
-      const response = await fetch(`/api/conversations/${renameTarget.id}`, {
+      const response = await workspaceFetch(`/api/conversations/${renameTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title }),
@@ -379,7 +380,7 @@ export default function AgentsPage() {
     setDeleting(true);
     setDeleteError("");
     try {
-      const response = await fetch(`/api/conversations/${deleteTarget.id}`, { method: "DELETE" });
+      const response = await workspaceFetch(`/api/conversations/${deleteTarget.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error();
       const remaining = conversations.filter((item) => item.id !== deleteTarget.id);
       updateHistory(agentId, () => remaining);
@@ -412,12 +413,7 @@ export default function AgentsPage() {
       if (JSON.stringify(priorIntent) === JSON.stringify(intent)) request = prior.request;
     }
     uncertainRequest.current = { conversationId: id, request };
-    const response = await fetch(`/api/conversations/${id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(15_000),
-    });
+    const response = await submitConversationTurn(id, request);
     if (!response.ok) {
       if (response.status < 500) uncertainRequest.current = null;
       const data: { error?: { message?: string } } = await response.json().catch(() => ({}));
@@ -426,7 +422,7 @@ export default function AgentsPage() {
     uncertainRequest.current = null;
     const data: { turn: Turn } = await response.json();
     setTurn(data.turn);
-    await fetch(`/api/conversations/${id}?latest=1&turn=1`, { signal: AbortSignal.timeout(5_000) })
+    await workspaceFetch(`/api/conversations/${id}?latest=1&turn=1`, { signal: AbortSignal.timeout(5_000) })
       .then(async (result) => { if (result.ok) applyThread(await result.json()); })
       .catch(() => undefined);
   }
@@ -440,7 +436,7 @@ export default function AgentsPage() {
     let id = conversationId;
     try {
       if (!id) {
-        const response = await fetch("/api/conversations", {
+        const response = await workspaceFetch("/api/conversations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ agentId: agent.id }),
@@ -473,7 +469,7 @@ export default function AgentsPage() {
         const form = new FormData();
         form.append("file", selectedFile);
         if (allowAiTranscription) form.append("allowAiTranscription", "true");
-        const response = await fetch("/api/files", { method: "POST", body: form });
+        const response = await workspaceFetch("/api/files", { method: "POST", body: form });
         return { response, payload: await response.json() };
       }
       let { response, payload } = await upload(false);
@@ -486,7 +482,7 @@ export default function AgentsPage() {
       let status = parsed.file.status;
       for (let attempt = 0; attempt < 15 && status !== "ready" && status !== "failed"; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 1500));
-        const check = await fetch(`/api/files/${parsed.file.id}/status`, { cache: "no-store" });
+        const check = await workspaceFetch(`/api/files/${parsed.file.id}/status`, { cache: "no-store" });
         if (check.ok) status = (await check.json()).status;
       }
       if (status !== "ready") throw new Error(status === "failed" ? "This file could not be processed. Try another file." : "The file is still processing. Find it in Files & notes and attach it when ready.");
@@ -670,6 +666,7 @@ export default function AgentsPage() {
         )}
         {messages.length > 0 && <div className="agent-messenger-messages">{messages.map(renderMessage)}<div ref={bottom} /></div>}
       </div>
+      <DesktopChatProgress key={conversationId} conversationId={conversationId} />
       {pending && <p className="agent-messenger-thinking" role="status">
         {turn?.status === "queued" ? "Queued" : `${agent?.name ?? "Your agent"} is working…`}
       </p>}

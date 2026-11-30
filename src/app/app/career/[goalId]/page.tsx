@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 import { ErrorState } from "@/components/states";
@@ -26,7 +27,7 @@ export default function GoalPage({ params }: { params: Promise<{ goalId: string 
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/career/goals/${goalId}`, { cache: "no-store" });
+      const res = await workspaceFetch(`/api/career/goals/${goalId}`, { cache: "no-store" });
       if (res.status === 404) throw new Error("Goal not found.");
       if (!res.ok) throw new Error("Could not load goal.");
       const d = await res.json();
@@ -47,7 +48,7 @@ export default function GoalPage({ params }: { params: Promise<{ goalId: string 
   }, [load]);
 
   async function patch(body: Record<string, unknown>) {
-    const res = await fetch(`/api/career/goals/${goalId}`, {
+    const res = await workspaceFetch(`/api/career/goals/${goalId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -68,7 +69,7 @@ export default function GoalPage({ params }: { params: Promise<{ goalId: string 
   }
 
   async function remove() {
-    await fetch(`/api/career/goals/${goalId}`, { method: "DELETE" });
+    await workspaceFetch(`/api/career/goals/${goalId}`, { method: "DELETE" });
     router.push("/app/career");
   }
 

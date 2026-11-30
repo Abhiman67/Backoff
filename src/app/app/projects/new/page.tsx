@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -12,7 +13,7 @@ export default function NewProject() {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(""); setSaving(true);
     try {
-      const res = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, description }) });
+      const res = await workspaceFetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, description }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create project");
       router.push(`/app/projects/${data.project.id}`);

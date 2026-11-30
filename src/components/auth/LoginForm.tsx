@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AuthShell } from "./AuthShell";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 
 export default function LoginForm({ googleEnabled, initialError }: { googleEnabled: boolean; initialError: string }) {
   const router = useRouter();
+  const requested = useSearchParams().get("callbackUrl");
+  const redirectTo = requested?.startsWith("/desktop/connect?id=") && !requested.includes("\\") ? requested : "/app";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(initialError);
@@ -18,7 +20,7 @@ export default function LoginForm({ googleEnabled, initialError }: { googleEnabl
     try {
       const res = await signIn("credentials", { email, password, redirect: false });
       if (!res || res.error) setError("Couldn’t sign in. Check your email and password and try again.");
-      else router.push("/app");
+      else router.push(redirectTo);
     } catch {
       setError("Couldn’t connect. Please try again.");
     }
@@ -28,7 +30,7 @@ export default function LoginForm({ googleEnabled, initialError }: { googleEnabl
     <AuthShell title="Welcome back." description="Sign in to pick up where you left off.">
       {googleEnabled && (
         <>
-          <GoogleSignInButton redirectTo="/app" />
+          <GoogleSignInButton redirectTo={redirectTo} />
           <div className="auth-divider"><span>or continue with email</span></div>
         </>
       )}

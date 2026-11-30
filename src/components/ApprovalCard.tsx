@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useState } from "react";
 
 type Props = {
@@ -34,7 +35,7 @@ export function ApprovalCard({ id, title, description, toolName, risk, expiresAt
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch(`/api/approvals/${id}/${action}`, { method: "POST" });
+      const res = await workspaceFetch(`/api/approvals/${id}/${action}`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const next = action === "approve" ? "approved" : "denied";

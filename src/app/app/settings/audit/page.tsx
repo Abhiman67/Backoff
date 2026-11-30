@@ -1,10 +1,11 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 type Event = { id: string; action: string; metadata: string; createdAt: string };
 export default function AuditPage() {
   const [events, setEvents] = useState<Event[]>([]); const [loading, setLoading] = useState(true);
-  useEffect(() => { fetch("/api/audit?take=100").then(r => r.json()).then(d => setEvents(d.events ?? [])).finally(() => setLoading(false)); }, []);
+  useEffect(() => { workspaceFetch("/api/audit?take=100").then(r => r.json()).then(d => setEvents(d.events ?? [])).finally(() => setLoading(false)); }, []);
   return (
     <div style={{ maxWidth: 760, margin: "0 auto", paddingBottom: 40 }}>
       <div style={{ marginBottom: 16 }}>

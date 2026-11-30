@@ -43,6 +43,10 @@ bun run dev
 
 Open <http://localhost:3000>. Set `AUTH_SECRET` in `.env` before signing in. `ALLOW_MOCK_AI="true"` allows local use without an AI provider. Set it to `false` after you configure a supported provider.
 
+## Mac desktop prototype
+
+The first Electron development proof supports browser account pairing and desktop-owned Gemini or read-only Codex requests. See [`docs/desktop.md`](docs/desktop.md) for setup, verification, and current limits.
+
 ## Google integrations
 
 Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then enable the Classroom API, Drive API, and Calendar API in the same Google Cloud project. Add the callback URLs from `.env.example` to the OAuth client. Add the Classroom material read-only scope to the OAuth consent configuration:
@@ -100,3 +104,5 @@ See [`docs/README.md`](docs/README.md) for active guides and archived plans. `de
 ## License
 
 Copyright © 2026 Abhishek. This project uses the ISC License. See `package.json`.
+
+Mac app delivery: see [desktop AI capabilities](docs/desktop-capabilities.md), [arm64 packaging and installation](docs/desktop-release.md), and [verification evidence](docs/mac-app-verification.md). The app targets macOS 15+, uses the saved Mac provider for supported interactive AI, and includes a timezone-aware Today panel. Routines and ingestion retain their explicitly documented hosted paths. The available review build is unsigned and uses a placeholder origin; a distributable release requires the deployed origin and Apple signing/notarization inputs.

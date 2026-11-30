@@ -148,6 +148,7 @@ export function __resetJobsForTests() {
 }
 
 type PersistedChatJob = {
+  type: string;
   id: string;
   idempotencyKey: string;
   payload: string;
@@ -159,7 +160,7 @@ type PersistedChatJob = {
 };
 
 export async function dispatchChatTurn(record: PersistedChatJob) {
-  if (record.status !== "queued") return;
+  if (record.type !== "agent.chat" || record.status !== "queued") return;
   if (getJobMode() === "redis") {
     const { getBullQueue, bullOptions } = await import("./bull");
     await getBullQueue().add("agent.chat", { key: record.idempotencyKey, version: record.createdAt.getTime() }, {
@@ -172,6 +173,7 @@ export async function dispatchChatTurn(record: PersistedChatJob) {
 }
 
 export async function runPersistedChatJob(record: PersistedChatJob, recoverStalled = false) {
+  if (record.type !== "agent.chat") return;
   const status = recoverStalled ? "running" : "queued";
   const claimedAt = new Date(Math.max(Date.now(), record.updatedAt.getTime() + 1));
   const claimed = await db.jobRecord.updateMany({

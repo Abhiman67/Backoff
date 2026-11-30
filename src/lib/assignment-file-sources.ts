@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { sourceIds } from "@/lib/assignments";
 
@@ -15,8 +16,8 @@ export async function classroomAttachmentStates(ownerId: string, taskId: string)
   });
 }
 
-export async function assignmentFileSourceIds(ownerId: string, task: { id: string; assignmentSourceIds: unknown }) {
-  const auto = await db.classroomAttachment.findMany({
+export async function assignmentFileSourceIds(ownerId: string, task: { id: string; assignmentSourceIds: unknown }, client: Pick<Prisma.TransactionClient, "classroomAttachment"> = db) {
+  const auto = await client.classroomAttachment.findMany({
     where: { taskId: task.id, task: { ownerId }, file: { ownerId, status: "ready" } },
     select: { fileId: true },
   });

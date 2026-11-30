@@ -9,6 +9,7 @@ function sentences(text: string): string[] {
 }
 
 export const POST = handleApi<{ id: string }>(async (req, { userId }, params) => {
+  if (req.headers.get("user-agent")?.includes("VidyaSarthiDesktop/")) throw new HttpError("DESKTOP_REQUIRED", 409, "Use your saved Mac AI connection for this action.");
   const { id } = params;
   const file = await db.file.findFirst({ where: { id, ownerId: userId } });
   if (!file) throw notFound("File");

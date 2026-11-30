@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>VidyaSarthi · Desktop connection</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark">V<span>•</span></span><div><p class="eyebrow">VIDYASARTHI FOR MAC</p><h1>Your workspace. Your AI.</h1></div></header>
+    <p class="lead">Connect your workspace and choose the AI connection used by this Mac app. Closing this window keeps VidyaSarthi in the menu bar.</p>
+    <p id="build-notice" class="build-notice" role="status" hidden></p>
+    <section aria-labelledby="account-heading">
+      <h2 id="account-heading">1. Connect your workspace</h2>
+      <p id="service">Checking service…</p><p id="account">Checking account…</p>
+      <div class="actions"><button id="connect">Connect in browser</button><button id="workspace" class="secondary">Open workspace</button><button id="disconnect" class="quiet">Sign out of this Mac</button></div>
+    </section>
+    <section aria-labelledby="ai-heading">
+      <h2 id="ai-heading">2. Choose your AI connection</h2>
+      <label for="provider">Default connection on this Mac</label>
+      <select id="provider"><option value="gemini">Gemini · your API key</option><option value="codex">Codex CLI · on this Mac</option></select>
+      <p id="default-state" class="hint">No default connection configured.</p><button id="save-default" class="secondary">Use this connection by default</button>
+      <div id="gemini-settings">
+        <form id="key-form"><label for="key">Gemini API key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Enter a key to save or replace it" minlength="20" maxlength="512"><p id="key-state">No key saved.</p><div class="actions"><button id="save-key" type="submit">Save securely on this Mac</button><button type="button" id="check-gemini" class="secondary">Check key &amp; load models</button><button type="button" id="remove-key" class="quiet">Remove key</button></div></form>
+        <label for="model">Gemini model</label><select id="model" disabled><option value="">Check your key to load available models</option></select><p id="model-status" class="hint">Model access checks do not generate a response or confirm your remaining quota.</p>
+      </div>
+      <div id="codex-settings" hidden><p id="codex-state">Codex has not been checked.</p><div class="actions"><button id="check-codex">Check Codex connection</button><button id="choose-codex" class="secondary">Choose executable…</button></div><p class="hint">Install Codex CLI and run <code>codex login</code> in Terminal. Your Codex credentials stay with Codex.</p></div>
+      <p class="hint">Gemini sends prompts directly to Google. Codex runs as a local process and may use a cloud model. Chat gives Codex an empty temporary folder with read-only access. Project proposals use the isolated copy described below.</p>
+    </section>
+    <section id="projects-section" aria-labelledby="projects-heading">
+      <h2 id="projects-heading">Local projects · Codex CLI</h2>
+      <p>Review copied source files or prepare text changes in an isolated copy. Project work explicitly uses Codex, including when Gemini is your chat default.</p>
+      <div class="actions"><button id="project-choose" class="secondary">Choose project folder…</button></div>
+      <p id="project-folder">No folder selected.</p><p id="project-help" class="hint"></p>
+      <label for="project-prompt">What should Codex review or change?</label>
+      <textarea id="project-prompt" rows="3" maxlength="4000" placeholder="Explain the structure, or describe a focused code change."></textarea>
+      <label class="project-consent"><input id="project-consent" type="checkbox"><span>Allow Codex to inspect copied text and run commands in the isolated copy. Codex may send that text to its cloud model; command network access is disabled.</span></label>
+      <p class="hint">Ignored untracked files, common secret filenames, symlinks, binaries, and build folders are excluded. Secrets embedded in ordinary source text can still be sent. Proposals support a Git repository root and must be reviewed before applying.</p>
+      <div class="actions"><button id="project-review">Review folder</button><button id="project-propose" class="secondary">Propose text changes</button><button id="project-cancel" class="quiet">Stop Codex</button></div>
+      <p id="project-state" role="status"></p>
+      <pre id="project-result" hidden></pre>
+      <div id="project-proposal" hidden><h3>Review file changes</h3><ul id="project-files"></ul><pre id="project-diff"></pre></div>
+      <div class="actions"><button id="project-apply" hidden>Apply reviewed changes…</button><button id="project-restore" class="secondary" hidden>Restore interrupted apply…</button><button id="project-discard" class="quiet" hidden>Discard proposal…</button><button id="project-keep" class="quiet" hidden>Keep current files…</button></div>
+    </section>
+    <section id="recovery-section" hidden aria-label="Pending desktop chat">
+      <h2>Recover a workspace chat</h2><p id="recovery-state"></p>
+      <div class="actions"><button id="recover-workspace">Recover saved state</button><button id="discard-workspace" class="quiet">Discard saved state</button></div>
+    </section>
+    <section aria-labelledby="prompt-heading">
+      <h2 id="prompt-heading">3. Try a workspace prompt</h2>
+      <p class="hint">Workspace chat, file study actions, assignment practice and workspace planning use your saved Mac AI connection. Scheduled routines and file ingestion use the separate hosted capabilities described in the documentation.</p>
+      <p>Your prompt and up to five recent open task titles will be sent to the selected provider. The prompt and reply are saved as a new Study Coach conversation.</p>
+      <form id="prompt-form"><label for="prompt">What would you like to study?</label><textarea id="prompt" rows="3" required maxlength="4000" placeholder="Help me choose one useful study step today."></textarea><div class="actions"><button id="run" type="submit">Run and save response</button><button id="cancel" type="button" class="secondary">Cancel</button></div></form>
+      <p id="status" role="status" aria-live="polite"></p><pre id="reply" hidden></pre>
+    </section>
+    <footer>Click the menu bar icon for Today. This app requires a configured workspace service; signing and distribution status depend on the build.</footer>
+  </main>
+</body>
+</html>

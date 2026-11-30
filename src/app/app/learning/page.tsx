@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/states";
@@ -15,6 +16,7 @@ const MASTERY_LABEL: Record<string, string> = {
 };
 
 export default function LearningPage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -24,7 +26,7 @@ export default function LearningPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/subjects", { cache: "no-store" });
+      const res = await workspaceFetch("/api/subjects", { cache: "no-store" });
       if (!res.ok) throw new Error("Could not load subjects.");
       const now = Date.now();
       const rows = ((await res.json()).subjects ?? []) as Omit<Subject, "daysToExam">[];
@@ -38,7 +40,7 @@ export default function LearningPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [workspaceFetch]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -48,7 +50,7 @@ export default function LearningPage() {
   async function create() {
     if (!name.trim()) return;
     const topicNames = topics.split(",").map((t) => t.trim()).filter(Boolean);
-    const res = await fetch("/api/subjects", {
+    const res = await workspaceFetch("/api/subjects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: name.trim(), code: code.trim() || undefined, topics: topicNames.length ? topicNames : undefined }),

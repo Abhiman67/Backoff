@@ -217,10 +217,13 @@ export async function* streamAi(input: ChatInput): AsyncIterable<ChatEvent> {
               body: JSON.stringify({ contents, systemInstruction, generationConfig: {
                 responseMimeType: "application/json",
                 ...(input.output.kind === "workspace_plan" ? { responseSchema: {
-                  type: "OBJECT", required: ["finding", "task"], properties: {
+                  type: "OBJECT", required: ["finding", "task", "draft"], properties: {
                     finding: { type: "STRING", description: "A concise finding, at most 600 characters." },
                     task: { type: "OBJECT", nullable: true, required: ["title"], properties: {
                       title: { type: "STRING" }, priority: { type: "STRING", enum: ["low", "medium", "high"] },
+                    } },
+                    draft: { type: "OBJECT", nullable: true, required: ["title", "body"], properties: {
+                      title: { type: "STRING" }, body: { type: "STRING" },
                     } },
                   },
                 } } : {}),

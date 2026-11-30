@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -53,8 +54,8 @@ export function ClassroomCourseView({ courseId }: { courseId: string }) {
     setError("");
     try {
       const [coursesResponse, materialsResponse] = await Promise.all([
-        fetch("/api/integrations/classroom/courses", { cache: "no-store" }),
-        fetch("/api/integrations/classroom/materials", { cache: "no-store" }),
+        workspaceFetch("/api/integrations/classroom/courses", { cache: "no-store" }),
+        workspaceFetch("/api/integrations/classroom/materials", { cache: "no-store" }),
       ]);
       const [coursesRaw, materialsRaw] = await Promise.all([coursesResponse.json(), materialsResponse.json()]);
       const coursesParsed = coursePayloadSchema.safeParse(coursesRaw);
@@ -86,7 +87,7 @@ export function ClassroomCourseView({ courseId }: { courseId: string }) {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/integrations/classroom/import", {
+      const response = await workspaceFetch("/api/integrations/classroom/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ driveFileId }),
@@ -114,14 +115,14 @@ export function ClassroomCourseView({ courseId }: { courseId: string }) {
       if (!attachments.length) throw new Error("This assignment has no supported Drive attachments. Open it in Classroom to review its materials.");
       const ready: { id: string; name: string }[] = [];
       for (const attachment of attachments) {
-        const response = await fetch("/api/integrations/classroom/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driveFileId: attachment.driveFileId }) });
+        const response = await workspaceFetch("/api/integrations/classroom/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driveFileId: attachment.driveFileId }) });
         const parsed = importPayloadSchema.safeParse(await response.json());
         if (!parsed.success || !response.ok || !parsed.data.file) throw new Error(parsed.success ? parsed.data.error?.message ?? "Could not import this file." : "Could not read the import response.");
         const { id } = parsed.data.file;
         let status = parsed.data.file.status;
         for (let attempt = 0; attempt < 15 && status !== "ready" && status !== "failed"; attempt++) {
           await new Promise((resolve) => window.setTimeout(resolve, 1500));
-          const fileResponse = await fetch(`/api/files/${id}`, { cache: "no-store" });
+          const fileResponse = await workspaceFetch(`/api/files/${id}`, { cache: "no-store" });
           if (fileResponse.ok) status = (await fileResponse.json()).file.status;
         }
         if (status !== "ready") throw new Error(`${attachment.title} is ${status === "failed" ? "unable to be processed" : "still processing"}. Check Files & notes, then try again.`);

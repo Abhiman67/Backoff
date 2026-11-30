@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -13,7 +14,7 @@ export function QuickCapture({ onCaptured }: { onCaptured?: () => void }) {
     setBusy(true);
     setMsg("");
     try {
-      const res = await fetch("/api/capture", {
+      const res = await workspaceFetch("/api/capture", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind, text: text.trim() }),

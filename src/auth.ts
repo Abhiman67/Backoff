@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validations";
 import { rateLimit } from "@/lib/rate-limit";
 import { GOOGLE_LINK_COOKIE, googleSignInEnabled } from "@/lib/auth-options";
+import { consumePairing } from "@/lib/desktop/pairing";
 import { resolveGoogleUser } from "@/lib/google-sign-in";
 
 const googleIdentity = z.object({
@@ -68,6 +69,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
   providers: [
+    Credentials({
+      id: "desktop",
+      name: "Mac app connection",
+      async authorize(credentials) {
+        return consumePairing({ id: credentials.id, verifier: credentials.verifier });
+      },
+    }),
     ...(googleSignInEnabled() ? [Google({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,

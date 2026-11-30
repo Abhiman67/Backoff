@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
@@ -90,7 +91,7 @@ export default function ApprovalsPage() {
   async function loadData() {
     setError("");
     try {
-      const res = await fetch("/api/approvals?includeAudit=true", { cache: "no-store" });
+      const res = await workspaceFetch("/api/approvals?includeAudit=true", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed to load approvals");
       setData(json);
@@ -110,7 +111,7 @@ export default function ApprovalsPage() {
     setActingId(id);
     setActionNotice(null);
     try {
-      const res = await fetch(`/api/approvals/${id}/${action}`, {
+      const res = await workspaceFetch(`/api/approvals/${id}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });

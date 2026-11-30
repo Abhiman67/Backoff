@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -39,7 +40,7 @@ export function IntegrationsPanel() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/integrations", { cache: "no-store", signal: controller.signal });
+        const response = await workspaceFetch("/api/integrations", { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Could not load integrations");
         const { accounts } = accountsResponse.parse(await response.json());
         if (!controller.signal.aborted) setConnections({ kind: "ready", accounts });
@@ -56,7 +57,7 @@ export function IntegrationsPanel() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/integrations/${provider.id}/connect`, { cache: "no-store" });
+      const response = await workspaceFetch(`/api/integrations/${provider.id}/connect`, { cache: "no-store" });
       const data: unknown = await response.json();
       if (!response.ok) {
         const failure = errorResponse.safeParse(data);
@@ -75,7 +76,7 @@ export function IntegrationsPanel() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/integrations/${target.id}`, { method: "DELETE" });
+      const response = await workspaceFetch(`/api/integrations/${target.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Disconnect failed");
       setConnections((current) => current.kind === "ready"
         ? { kind: "ready", accounts: current.accounts.filter((account) => account.provider !== target.id) }
@@ -94,7 +95,7 @@ export function IntegrationsPanel() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/integrations/classroom", {
+      const response = await workspaceFetch("/api/integrations/classroom", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ autoImportAttachments: enabled }),

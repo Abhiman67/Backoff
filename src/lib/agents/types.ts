@@ -35,6 +35,7 @@ export type PlanStep = {
 };
 
 export type AgentRunRequest = {
+  executor?: "hosted" | "desktop";
   agentId: string;
   goal: string;
   conversationId?: string;

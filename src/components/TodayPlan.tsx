@@ -1,6 +1,10 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { localTaskDate, localDate } from "@/lib/time-zone";
+import type { todaySummary } from "@/lib/today";
 import { useEffect, useState } from "react";
 
 type TaskItem = {
@@ -25,11 +29,11 @@ type RevisionItem = {
 type CalendarItem = { id: string; title: string; start: string; end: string; allDay: boolean; link?: string };
 type TaskDraft = { title: string; dueDate: string; priority: "low" | "medium" | "high" };
 
-function dateInputValue(value: string | null) {
+function dateInputValue(value: string | null, timeZone: string) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  return localDate(date, timeZone);
 }
 
 function taskPriority(value: string): TaskDraft["priority"] {
@@ -37,7 +41,8 @@ function taskPriority(value: string): TaskDraft["priority"] {
   return "medium";
 }
 
-export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, calendarConnected }: { tasks: TaskItem[]; sessions: RevisionItem[]; calendarConnected: boolean }) {
+export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, calendarConnected, summary }: { summary: Awaited<ReturnType<typeof todaySummary>>; tasks: TaskItem[]; sessions: RevisionItem[]; calendarConnected: boolean }) {
+  const router = useRouter();
   const [tasks, setTasks] = useState(initialTasks);
   const [sessions, setSessions] = useState(initialSessions);
   const [events, setEvents] = useState<CalendarItem[]>([]);
@@ -48,19 +53,17 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
   const [saving, setSaving] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState<TaskDraft>({ title: "", dueDate: "", priority: "medium" });
-  const today = new Date();
-  const dateLabel = today.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-  const overdueCount = tasks.filter((task) => task.dueDate && new Date(task.dueDate).getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()).length;
+  const today = new Date(summary.refreshedAt);
+  const dateLabel = today.toLocaleDateString("en-US", { timeZone: summary.timeZone, weekday: "long", month: "long", day: "numeric" });
+  const overdueCount = tasks.filter((task) => task.dueDate && new Date(task.dueDate).getTime() < new Date(summary.start).getTime()).length;
 
   useEffect(() => {
     if (!calendarConnected) return;
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const start = new Date(summary.start);
+    const end = new Date(summary.end);
     const params = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString() });
     let active = true;
-    void fetch(`/api/integrations/calendar/events?${params}`, { cache: "no-store" })
+    void workspaceFetch(`/api/integrations/calendar/events?${params}`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message ?? "Calendar events could not be loaded.");
@@ -69,7 +72,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       .catch((cause) => { if (active) setCalendarError(cause instanceof Error ? cause.message : "Calendar events could not be loaded."); })
       .finally(() => { if (active) setCalendarLoading(false); });
     return () => { active = false; };
-  }, [calendarConnected]);
+  }, [calendarConnected, summary.start, summary.end]);
 
   async function addTask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,8 +80,8 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
     setSaving(true);
     setError("");
     try {
-      const dueDate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 17).toISOString();
-      const response = await fetch("/api/tasks", {
+      const dueDate = localTaskDate(summary.date, summary.timeZone);
+      const response = await workspaceFetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: title.trim(), dueDate, priority: "medium" }),
@@ -95,6 +98,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
         projectName: null,
       }]);
       setTitle("");
+      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add this task.");
     } finally {
@@ -107,12 +111,13 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
     const previous = tasks;
     setTasks((current) => current.filter((item) => item.id !== task.id));
     try {
-      const response = await fetch("/api/tasks", {
+      const response = await workspaceFetch("/api/tasks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: task.id, status: "completed" }),
       });
       if (!response.ok) throw new Error("Could not update this task. It has been restored.");
+      router.refresh();
     } catch (cause) {
       setTasks(previous);
       setError(cause instanceof Error ? cause.message : "Could not update this task.");
@@ -121,7 +126,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
 
   function editTask(task: TaskItem) {
     setEditingTaskId(task.id);
-    setTaskDraft({ title: task.title, dueDate: dateInputValue(task.dueDate), priority: taskPriority(task.priority) });
+    setTaskDraft({ title: task.title, dueDate: dateInputValue(task.dueDate, summary.timeZone), priority: taskPriority(task.priority) });
     setError("");
   }
 
@@ -131,8 +136,8 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
     setSaving(true);
     setError("");
     try {
-      const dueDate = taskDraft.dueDate ? new Date(`${taskDraft.dueDate}T17:00:00`).toISOString() : null;
-      const response = await fetch("/api/tasks", {
+      const dueDate = taskDraft.dueDate ? localTaskDate(taskDraft.dueDate, summary.timeZone) : null;
+      const response = await workspaceFetch("/api/tasks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: task.id, title: taskDraft.title.trim(), dueDate, priority: taskDraft.priority }),
@@ -140,11 +145,12 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Could not save this task.");
       const updated = { ...task, title: data.task.title, dueDate: data.task.dueDate, priority: data.task.priority };
-      const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+      const endOfToday = new Date(summary.end);
       setTasks((current) => updated.dueDate && new Date(updated.dueDate) < endOfToday
         ? current.map((item) => item.id === updated.id ? updated : item)
         : current.filter((item) => item.id !== updated.id));
       setEditingTaskId(null);
+      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save this task.");
     } finally {
@@ -157,12 +163,13 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
     const previous = sessions;
     setSessions((current) => current.filter((session) => session.id !== item.id));
     try {
-      const response = await fetch(`/api/subjects/${item.subjectId}/sessions`, {
+      const response = await workspaceFetch(`/api/subjects/${item.subjectId}/sessions`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: item.id, status: "done" }),
       });
       if (!response.ok) throw new Error("Could not update this study session. It has been restored.");
+      router.refresh();
     } catch (cause) {
       setSessions(previous);
       setError(cause instanceof Error ? cause.message : "Could not update this study session.");
@@ -181,7 +188,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       </div>
 
       <div className="today-plan-summary" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
-        <span className="tag">{tasks.length + sessions.length + events.length} items to move forward</span>
+        <span className="tag">{summary.progress.completed} of {summary.progress.total} due-today tasks completed · {summary.timeZone}</span>
         {overdueCount > 0 && <span className="tag" style={{ color: "#a23627", background: "#f9e6df" }}>{overdueCount} overdue</span>}
         <span className="tag">{sessions.reduce((total, item) => total + item.durationMin, 0)} min planned study</span>
       </div>
@@ -209,7 +216,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
         ) : (
           <div style={{ display: "grid", gap: 8 }}>
             {tasks.map((task) => {
-              const overdue = Boolean(task.dueDate && new Date(task.dueDate).getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime());
+              const overdue = Boolean(task.dueDate && new Date(task.dueDate).getTime() < new Date(summary.start).getTime());
               return (
                 <article key={task.id} className="today-plan-item" style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--color-line)", borderRadius: 14, padding: "12px 14px" }}>
                   <button type="button" className="button secondary sm" aria-label={`Mark ${task.title} complete`} onClick={() => void completeTask(task)}>✓</button>
@@ -251,8 +258,8 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
           {calendarLoading && <p style={{ color: "var(--color-muted)", fontSize: 13 }}>Loading your Google Calendar…</p>}
           {!calendarLoading && !calendarError && events.length === 0 && <p style={{ color: "var(--color-muted)", fontSize: 13 }}>No calendar events today.</p>}
           {!calendarLoading && events.map((event) => {
-            const startsAt = event.allDay ? "All day" : new Date(event.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-            const endsAt = event.allDay ? "" : new Date(event.end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+            const startsAt = event.allDay ? "All day" : new Date(event.start).toLocaleTimeString([], { timeZone: summary.timeZone, hour: "numeric", minute: "2-digit" });
+            const endsAt = event.allDay ? "" : new Date(event.end).toLocaleTimeString([], { timeZone: summary.timeZone, hour: "numeric", minute: "2-digit" });
             return (
               <article key={event.id} className="today-plan-item" style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--color-line)", borderRadius: 14, padding: "12px 14px", marginTop: 8 }}>
                 <span className="tag" style={{ flexShrink: 0 }}>{startsAt}</span>

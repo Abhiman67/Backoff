@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import type { Task } from "@prisma/client";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,7 @@ export function FocusTask({ id, title, priority, status, dueLabel }: FocusTaskPr
   async function complete() {
     setCompletion("saving");
     try {
-      const response = await fetch("/api/tasks", {
+      const response = await workspaceFetch("/api/tasks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status: "completed" }),

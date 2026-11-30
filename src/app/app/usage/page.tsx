@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useState } from "react";
 
 export default function UsagePage() {
@@ -8,12 +9,12 @@ export default function UsagePage() {
   const [pending, setPending] = useState<"checkout" | "portal" | null>(null);
   async function load() {
     setError("");
-    try { const res = await fetch("/api/usage", { cache: "no-store" }); const data = await res.json(); if (!res.ok) throw new Error(data.error ?? "Unable to load usage"); setUsage(data); }
+    try { const res = await workspaceFetch("/api/usage", { cache: "no-store" }); const data = await res.json(); if (!res.ok) throw new Error(data.error ?? "Unable to load usage"); setUsage(data); }
     catch (e) { setError(e instanceof Error ? e.message : "Unable to load usage"); }
   }
   useEffect(() => {
     let active = true;
-    fetch("/api/usage", { cache: "no-store" }).then(async (res) => { const data = await res.json(); if (!active) return; if (!res.ok) setError(data.error ?? "Unable to load usage"); else setUsage(data); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "Unable to load usage"); });
+    workspaceFetch("/api/usage", { cache: "no-store" }).then(async (res) => { const data = await res.json(); if (!active) return; if (!res.ok) setError(data.error ?? "Unable to load usage"); else setUsage(data); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "Unable to load usage"); });
     return () => { active = false; };
   }, []);
   async function openBilling(action: "checkout" | "portal") {
@@ -21,7 +22,7 @@ export default function UsagePage() {
     setPending(action);
     setMsg("");
     try {
-      const response = await fetch(`/api/subscription/${action}`, { method: "POST" });
+      const response = await workspaceFetch(`/api/subscription/${action}`, { method: "POST" });
       const data = await response.json();
       if (response.ok && typeof data?.url === "string" && data.url) {
         window.location.assign(data.url);

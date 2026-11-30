@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useState } from "react";
 
 /** Settings-level kill switch for all background routines (spec §7). */
@@ -8,7 +9,7 @@ export function PauseAllRoutines() {
   async function pause() {
     setBusy(true);
     try {
-      const res = await fetch("/api/responsibilities/pause-all", { method: "POST" });
+      const res = await workspaceFetch("/api/responsibilities/pause-all", { method: "POST" });
       const d = await res.json().catch(() => ({}));
       setMsg(res.ok ? `Paused ${d.paused ?? 0} routine(s).` : "Pause failed.");
     } catch {

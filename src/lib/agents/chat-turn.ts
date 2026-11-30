@@ -3,7 +3,7 @@ import { z } from "zod";
 import { chatAttachmentIds } from "@/lib/chat-attachments";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/http-error";
-import { streamAi } from "@/lib/ai";
+import { streamAi, type ChatEvent } from "@/lib/ai";
 import { DEFAULT_CONVERSATION_TITLE, titleFromFirstMessage } from "@/lib/conversation-title";
 import { REPLY_SOURCES_ROLE, replySourceRecordId } from "@/lib/reply-sources";
 import { assignmentQuestionPrefix, readThreadData, studyPlanApprovalSchema } from "@/lib/study-coach-thread";
@@ -22,22 +22,17 @@ type Request =
   | { kind: "chat"; message: string; assignmentId?: string; attachmentIds?: string[] }
   | { kind: "study_plan"; assignmentId: string };
 
+import { chatTurnFilter, expireDesktopTurns, desktopChatType, nextTurnCreatedAt } from "./turn-records";
+export { chatTurnFilter, chatTurnSnapshot } from "./turn-records";
 const prefix = (conversationId: string) => `chat:${conversationId}:`;
-const activeStatuses = ["queued", "running", "retrying"];
-
-export function chatTurnFilter(userId: string, conversationId: string) {
-  return { userId, type: "agent.chat", idempotencyKey: { startsWith: prefix(conversationId) } };
-}
+const activeStatuses = ["queued", "running", "retrying", "desktop_preparing", "desktop_running"];
 
 export async function getLatestChatTurn(userId: string, conversationId: string) {
+  await expireDesktopTurns(userId, conversationId);
   return db.jobRecord.findFirst({
     where: chatTurnFilter(userId, conversationId),
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
-}
-
-export function chatTurnSnapshot(record: { idempotencyKey: string; status: string } | null) {
-  return record && { id: record.idempotencyKey.slice(-36), status: record.status };
 }
 
 export async function queueChatTurn({ userId, conversationId, turnId, request }: {
@@ -46,6 +41,7 @@ export async function queueChatTurn({ userId, conversationId, turnId, request }:
   turnId: string;
   request: Request | { kind: "retry" };
 }) {
+  await expireDesktopTurns(userId, conversationId);
   const key = prefix(conversationId) + turnId;
   return db.$transaction(async (tx) => {
     // Serialize submissions to the same thread before inspecting queued work.
@@ -56,6 +52,7 @@ export async function queueChatTurn({ userId, conversationId, turnId, request }:
     if (!locked.count) throw new HttpError("NOT_FOUND", 404, "Conversation not found");
 
     const current = await tx.jobRecord.findUnique({ where: { idempotencyKey: key } });
+    if (current?.type === desktopChatType) throw new HttpError("DESKTOP_REQUIRED", 409, "Recover or retry this turn from the Mac app. It will not use a server provider.");
     if (current && (request.kind !== "retry" || current.status !== "dead_letter")) return current;
 
     const active = await tx.jobRecord.findFirst({
@@ -67,7 +64,7 @@ export async function queueChatTurn({ userId, conversationId, turnId, request }:
     if (current) {
       return tx.jobRecord.update({
         where: { id: current.id },
-        data: { status: "queued", retries: 0, lastError: null, nextAttemptAt: null, createdAt: new Date(Math.max(Date.now(), current.createdAt.getTime() + 1)) },
+        data: { status: "queued", retries: 0, lastError: null, nextAttemptAt: null, createdAt: await nextTurnCreatedAt(tx, userId, conversationId) },
       });
     }
 
@@ -85,12 +82,12 @@ export async function queueChatTurn({ userId, conversationId, turnId, request }:
       payload = { kind: "chat", userId, conversationId, messageId, assignmentId: request.assignmentId, attachmentIds: request.attachmentIds };
     }
     return tx.jobRecord.create({
-      data: { userId, type: "agent.chat", idempotencyKey: key, payload: JSON.stringify(payload), maxRetries: 0 },
+      data: { userId, type: "agent.chat", createdAt: await nextTurnCreatedAt(tx, userId, conversationId), idempotencyKey: key, payload: JSON.stringify(payload), maxRetries: 0 },
     });
   });
 }
 
-export async function executeChatTurn(jobId: string, value: unknown) {
+export async function executeChatTurn(jobId: string, value: unknown, onEvent?: (event: ChatEvent) => Promise<void>) {
   const { userId, conversationId, assignmentId, ...turn } = payloadSchema.parse(value);
   const job = await db.jobRecord.findFirst({ where: { id: jobId, userId, status: "running" }, select: { updatedAt: true } });
   if (!job) return;
@@ -136,6 +133,7 @@ export async function executeChatTurn(jobId: string, value: unknown) {
   for await (const event of streamAi(input)) {
     if (event.type === "error") throw new Error(event.message);
     if (event.type === "message_delta") reply += event.text;
+    await onEvent?.(event);
   }
   if (!reply.trim()) throw new Error("AI returned an empty reply");
   await db.$transaction(async (tx) => {

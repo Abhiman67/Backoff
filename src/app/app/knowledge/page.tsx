@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Dropdown from "@/components/Dropdown";
@@ -8,6 +9,7 @@ type Option = { id: string; name?: string; title?: string };
 type Note = { id: string; name: string; size: number; textContent?: string; subjectId?: string | null; projectId?: string | null; careerGoalId?: string | null; tags?: string[]; folder?: string };
 
 export default function KnowledgePage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [notes, setNotes] = useState<Note[]>([]), [files, setFiles] = useState<Note[]>([]), [subjects, setSubjects] = useState<Option[]>([]), [projects, setProjects] = useState<Option[]>([]), [goals, setGoals] = useState<Option[]>([]);
   const [active, setActive] = useState<Note | null>(null), [title, setTitle] = useState(""), [content, setContent] = useState(""), [tags, setTags] = useState(""), [folder, setFolder] = useState("Inbox"), [revisions, setRevisions] = useState<{ id: string; title: string; content: string; createdAt: string }[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(""), [saving, setSaving] = useState(false);
   const [search, setSearch] = useState(""), [searchLoading, setSearchLoading] = useState(false), [noteCount, setNoteCount] = useState(0), [nextCursor, setNextCursor] = useState<string | null>(null), [importing, setImporting] = useState(false), [exporting, setExporting] = useState(false), [importMessage, setImportMessage] = useState("");
@@ -23,7 +25,7 @@ export default function KnowledgePage() {
     const controller = new AbortController();
     async function options<T>(url: string, key: string, apply: (items: T[]) => void) {
       try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await workspaceFetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error();
         apply((await response.json())[key]);
       } catch {
@@ -35,8 +37,8 @@ export default function KnowledgePage() {
     void options("/api/projects?view=options", "projects", setProjects);
     void options("/api/career/goals", "goals", setGoals);
     return () => controller.abort();
-  }, [reload]);
-  function open(n: Note) {
+  }, [reload, workspaceFetch]);
+  const open = useCallback((n: Note) => {
     const noteTitle = n.name.replace(/\.md$/, "");
     const noteContent = n.textContent ?? "";
     const noteTags = (n.tags ?? []).join(", ");
@@ -45,7 +47,7 @@ export default function KnowledgePage() {
     hydrated.current = n.id;
     baseline.current = n.textContent === undefined ? null : { id: n.id, title: noteTitle, content: noteContent, tags: noteTags, folder: noteFolder };
     if (n.textContent === undefined) {
-      void fetch(`/api/notes/${n.id}?format=json`).then(async (response) => {
+      void workspaceFetch(`/api/notes/${n.id}?format=json`).then(async (response) => {
         if (!response.ok) throw new Error("Could not open this note.");
         return (await response.json()).note as Note;
       }).then((loadedNote) => {
@@ -55,9 +57,9 @@ export default function KnowledgePage() {
         baseline.current = { id: n.id, title: noteTitle, content: loadedContent, tags: noteTags, folder: noteFolder };
       }).catch((cause) => { if (hydrated.current === n.id) setError(cause instanceof Error ? cause.message : "Could not open this note."); });
     }
-    void fetch(`/api/notes/${n.id}/revisions`).then((r) => r.ok ? r.json() : { revisions: [] }).then((d) => { if (hydrated.current === n.id) setRevisions(d.revisions ?? []); });
-  }
-  async function create(body = "# Untitled note\n\nStart writing…", name = "Untitled note") { const r = await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: name, content: body }) }); if (!r.ok) return setError("Could not create note."); const n = (await r.json()).note as Note; setSearch(""); setNotes((x) => [n, ...x]); setNoteCount((count) => count + 1); open(n); }
+    void workspaceFetch(`/api/notes/${n.id}/revisions`).then((r) => r.ok ? r.json() : { revisions: [] }).then((d) => { if (hydrated.current === n.id) setRevisions(d.revisions ?? []); });
+  }, [workspaceFetch]);
+  async function create(body = "# Untitled note\n\nStart writing…", name = "Untitled note") { const r = await workspaceFetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: name, content: body }) }); if (!r.ok) return setError("Could not create note."); const n = (await r.json()).note as Note; setSearch(""); setNotes((x) => [n, ...x]); setNoteCount((count) => count + 1); open(n); }
   useEffect(() => {
     if (loading || deepLinkOpened.current) return;
     deepLinkOpened.current = true;
@@ -66,16 +68,16 @@ export default function KnowledgePage() {
     window.history.replaceState({}, "", "/app/knowledge");
     const existing = notes.find((note) => note.id === noteId);
     if (existing) { void Promise.resolve().then(() => open(existing)); return; }
-    void fetch(`/api/notes/${encodeURIComponent(noteId)}?format=json`).then(async (response) => {
+    void workspaceFetch(`/api/notes/${encodeURIComponent(noteId)}?format=json`).then(async (response) => {
       if (!response.ok) throw new Error("That linked note could not be found.");
       return (await response.json()).note as Note;
     }).then((note) => open(note)).catch((cause) => setError(cause instanceof Error ? cause.message : "That linked note could not be found."));
-  }, [loading, notes]);
+  }, [loading, notes, open, workspaceFetch]);
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
       setSearchLoading(true);
-      void fetch(`/api/notes?take=100&q=${encodeURIComponent(search.trim())}`, { cache: "no-store" }).then(async (response) => {
+      void workspaceFetch(`/api/notes?take=100&q=${encodeURIComponent(search.trim())}`, { cache: "no-store" }).then(async (response) => {
         if (!response.ok) throw new Error("Could not search your notes.");
         return response.json();
       }).then((data) => {
@@ -84,7 +86,7 @@ export default function KnowledgePage() {
       }).catch((cause) => { if (current) setError(cause instanceof Error ? cause.message : "Could not search your notes."); }).finally(() => { if (current) { setSearchLoading(false); setLoading(false); } });
     }, search ? 220 : 0);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [search, reload]);
+  }, [search, reload, workspaceFetch]);
   useEffect(() => {
     if (loading || templateApplied.current) return;
     const template = new URLSearchParams(window.location.search).get("template");
@@ -98,7 +100,7 @@ export default function KnowledgePage() {
     if (!active || !title.trim()) return;
     setSaving(true);
     const savedFields = { id: active.id, title, content, tags, folder };
-    const r = await fetch(`/api/notes/${active.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, content, folder, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) }) });
+    const r = await workspaceFetch(`/api/notes/${active.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, content, folder, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) }) });
     if (r.ok) {
       const n = (await r.json()).note as Note;
       setNotes((x) => x.map((v) => v.id === n.id ? { ...n, textContent: content } : v));
@@ -120,7 +122,7 @@ export default function KnowledgePage() {
     const params = new URLSearchParams({ take: "100", cursor: nextCursor, q: query });
     setSearchLoading(true);
     try {
-      const response = await fetch(`/api/notes?${params}`, { cache: "no-store" });
+      const response = await workspaceFetch(`/api/notes?${params}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Could not load more notes.");
       if (searchTerm.current !== query) return;
@@ -132,14 +134,14 @@ export default function KnowledgePage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load more notes."); }
     finally { setSearchLoading(false); }
   }
-  async function attach(field: "subjectId" | "projectId" | "careerGoalId", value: string) { if (!active) return; const n = { ...active, [field]: value || null }; setActive(n); setNotes((x) => x.map((v) => v.id === n.id ? n : v)); await fetch(`/api/notes/${n.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value || null }) }); }
+  async function attach(field: "subjectId" | "projectId" | "careerGoalId", value: string) { if (!active) return; const n = { ...active, [field]: value || null }; setActive(n); setNotes((x) => x.map((v) => v.id === n.id ? n : v)); await workspaceFetch(`/api/notes/${n.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value || null }) }); }
   async function importFiles(selected: FileList | null) {
     if (!selected?.length) return;
     const form = new FormData();
     for (const file of Array.from(selected)) form.append("files", file);
     setImporting(true); setError(""); setImportMessage("");
     try {
-      const response = await fetch("/api/notes/import", { method: "POST", body: form });
+      const response = await workspaceFetch("/api/notes/import", { method: "POST", body: form });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Could not import these notes.");
       const imported = data.notes as Note[];
@@ -160,14 +162,14 @@ export default function KnowledgePage() {
     try {
       let source = file;
       if (source.textContent === undefined) {
-        const response = await fetch(`/api/files/${file.id}`, { cache: "no-store" });
+        const response = await workspaceFetch(`/api/files/${file.id}`, { cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message ?? "Could not read this source file.");
         source = data.file as Note;
       }
       const sourceText = source.textContent?.trim();
       if (!sourceText) throw new Error("This file has no extracted text yet. Run OCR from Files & notes, then try again.");
-      const response = await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: file.name.replace(/\.[^.]+$/, "").slice(0, 160), content: sourceText, folder: "Course notes", tags: ["source file"] }) });
+      const response = await workspaceFetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: file.name.replace(/\.[^.]+$/, "").slice(0, 160), content: sourceText, folder: "Course notes", tags: ["source file"] }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Could not create a note from this file.");
       const note = data.note as Note;
@@ -180,7 +182,7 @@ export default function KnowledgePage() {
   async function exportNotes() {
     setExporting(true); setError(""); setImportMessage("");
     try {
-      const response = await fetch("/api/notes/export", { cache: "no-store" });
+      const response = await workspaceFetch("/api/notes/export", { cache: "no-store" });
       if (!response.ok) {
         const data = await response.json();
         throw new Error(data.error?.message ?? "Could not export your notes.");

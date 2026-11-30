@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 import { useEffect, useState } from "react";
 import { ErrorState } from "@/components/states";
@@ -10,7 +11,7 @@ type Subject = { topics: { mastery: string }[] };
 export default function ProgressPage() {
   const [data, setData] = useState<{ tasks: Task[]; projects: Project[]; subjects: Subject[] } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { void Promise.all([fetch("/api/tasks"), fetch("/api/projects"), fetch("/api/subjects")]).then(async ([t, p, s]) => { if (!t.ok || !p.ok || !s.ok) throw new Error("Could not load progress."); const [tasks, projects, subjects] = await Promise.all([t.json(), p.json(), s.json()]); setData({ tasks: tasks.tasks ?? [], projects: projects.projects ?? [], subjects: subjects.subjects ?? [] }); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load progress.")); }, []);
+  useEffect(() => { void Promise.all([workspaceFetch("/api/tasks"), workspaceFetch("/api/projects"), workspaceFetch("/api/subjects")]).then(async ([t, p, s]) => { if (!t.ok || !p.ok || !s.ok) throw new Error("Could not load progress."); const [tasks, projects, subjects] = await Promise.all([t.json(), p.json(), s.json()]); setData({ tasks: tasks.tasks ?? [], projects: projects.projects ?? [], subjects: subjects.subjects ?? [] }); }).catch((e) => setError(e instanceof Error ? e.message : "Could not load progress.")); }, []);
   if (error) return <main className="p-8"><ErrorState message={error} retry={() => window.location.reload()} /></main>;
   if (!data) return <main className="p-8">Loading progress…</main>;
   const completed = data.tasks.filter((t) => t.status === "completed").length;

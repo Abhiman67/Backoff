@@ -22,7 +22,7 @@ The codebase contains many core student flows, but a production launch still dep
 ## Storage, jobs, and email
 
 - [ ] Configure the S3-compatible bucket and confirm a test upload, read, and delete in the deployment environment.
-- [ ] Configure the job execution mode. If you use Redis mode, run Redis and a worker continuously.
+- [ ] Configure the job execution mode. If you use Redis mode, run Redis and a worker continuously. Desktop-assigned turns run on the Mac and must remain excluded from hosted workers.
 - [ ] Set `CRON_SECRET`. Verify a scheduled responsibility tick in production logs. Use an external scheduler to rehearse the same request against a Vercel Preview.
 - [ ] Configure Resend and a verified `EMAIL_FROM` domain if password-reset or invitation email is required.
 - [ ] Confirm the hosting provider can keep database, object storage, and worker data available after redeploys.
@@ -33,11 +33,12 @@ The codebase contains many core student flows, but a production launch still dep
 - [ ] Check responsive layouts, keyboard navigation, and reduced-motion behavior on the shipped pages.
 - [ ] Verify privacy and terms copy against deployed provider settings and actual retention policies.
 - [ ] Replace the current public domain, support email, and Google OAuth app display name if the VidyaSarthi brand uses new values.
-- [ ] Confirm billing is disabled or explicitly stubbed in public pricing and account flows.
+- [ ] Reconcile public pricing and plan limits with the actual usage enforcement before enabling paid enrollment.
 - [ ] Record the release commit, environment, migration status, smoke-check results, and rollback owner.
 
 ## Known launch blockers in this repository
 
-- Billing is a stub. Keep paid enrollment disabled until billing is ready.
+- Checkout, customer portal, and webhook code exist, but production Stripe configuration, webhook delivery, entitlement checks, and a full subscription lifecycle test remain release requirements. Keep paid enrollment disabled until those checks pass.
 - Google OAuth requires deployment credentials, consent-screen setup, and a live authorization check.
-- Redis workers, durable storage, backups, email, and monitoring need deployment setup and verification.
+- S3-compatible storage supports put, get, and delete in code. Production bucket configuration and a real upload/read/delete check remain required.
+- Redis workers, backups, email, and monitoring need deployment setup and verification.

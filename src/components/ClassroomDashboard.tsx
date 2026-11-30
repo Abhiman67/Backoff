@@ -1,4 +1,6 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
+import { submitConversationTurn } from "@/lib/desktop/submit-turn";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -45,7 +47,7 @@ export function ClassroomDashboard({
 
   useEffect(() => {
     if (!connectedState) return;
-    void fetch("/api/integrations/classroom", { cache: "no-store" })
+    void workspaceFetch("/api/integrations/classroom", { cache: "no-store" })
       .then((response) => response.ok ? response.json() : null)
       .then((status) => { if (status?.lastSyncedAt) setLastSyncedAt(status.lastSyncedAt); if (status?.lastSyncError) setLastSyncError(status.lastSyncError); })
       .catch(() => undefined);
@@ -58,7 +60,7 @@ export function ClassroomDashboard({
       setIsSyncing(true);
       setError("");
       try {
-        const coursesResponse = await fetch("/api/integrations/classroom/courses", { cache: "no-store" });
+        const coursesResponse = await workspaceFetch("/api/integrations/classroom/courses", { cache: "no-store" });
         const coursesData = await coursesResponse.json();
         if (!coursesResponse.ok) throw new Error(coursesData.error?.message ?? "Could not sync courses.");
         const data = coursesData as { courses?: ClassroomCourse[]; demo?: boolean };
@@ -66,12 +68,12 @@ export function ClassroomDashboard({
           setCourses(data.courses ?? []);
           setIsDemo(Boolean(data.demo));
         }
-        const syncResponse = await fetch("/api/integrations/classroom/sync", { method: "POST" });
+        const syncResponse = await workspaceFetch("/api/integrations/classroom/sync", { method: "POST" });
         const syncData = await syncResponse.json();
         if (!syncResponse.ok) throw new Error(syncData.error?.message ?? "Coursework could not be added to your plan.");
         if (!cancelled) setSyncMessage(`${syncData.synced ?? 0} coursework items synced to your plan.`);
         if (!cancelled) { setLastSyncedAt(new Date().toISOString()); setLastSyncError(""); }
-        const materialsResponse = await fetch("/api/integrations/classroom/materials", { cache: "no-store" });
+        const materialsResponse = await workspaceFetch("/api/integrations/classroom/materials", { cache: "no-store" });
         const materialsData = await materialsResponse.json();
         if (!materialsResponse.ok) {
           if (!cancelled) setMaterialsMessage(materialsData.error?.message ?? "Course materials could not be loaded.");
@@ -100,7 +102,7 @@ export function ClassroomDashboard({
     setImportingFile(driveFileId);
     setMaterialsMessage("");
     try {
-      const response = await fetch("/api/integrations/classroom/import", {
+      const response = await workspaceFetch("/api/integrations/classroom/import", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driveFileId }),
       });
       const data = await response.json();
@@ -109,7 +111,7 @@ export function ClassroomDashboard({
       if (["uploaded", "processing"].includes(fileStatus) && data.file.id) {
         for (let attempt = 0; attempt < 5 && ["uploaded", "processing"].includes(fileStatus); attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 1200));
-          const fileResponse = await fetch(`/api/files/${data.file.id}`, { cache: "no-store" });
+          const fileResponse = await workspaceFetch(`/api/files/${data.file.id}`, { cache: "no-store" });
           const fileData = await fileResponse.json();
           if (fileResponse.ok) fileStatus = fileData.file.status;
         }
@@ -130,7 +132,7 @@ export function ClassroomDashboard({
     setError("");
     setSyncMessage("");
     try {
-      const response = await fetch("/api/integrations/classroom/sync", { method: "POST" });
+      const response = await workspaceFetch("/api/integrations/classroom/sync", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Coursework could not be synced.");
       setSyncMessage(`${data.synced ?? 0} coursework items synced to your plan. ${data.notified ?? 0} new notifications.`);
@@ -166,17 +168,17 @@ export function ClassroomDashboard({
       if (!draft || draft.message !== message || JSON.stringify(draft.attachmentIds) !== JSON.stringify(attachmentIds)) {
         let agentId = studyCoachId;
         if (!agentId) {
-          const setup = await fetch("/api/agents/ensure", {
+          const setup = await workspaceFetch("/api/agents/ensure", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goals: ["Improve grades"] }),
           });
           if (!setup.ok) throw new Error("Could not set up Study Coach.");
-          const agents = await fetch("/api/agents", { cache: "no-store" });
+          const agents = await workspaceFetch("/api/agents", { cache: "no-store" });
           if (!agents.ok) throw new Error("Could not open Study Coach.");
           const data: { agents: { id: string; template: string }[] } = await agents.json();
           agentId = data.agents.find((item) => item.template === "study-coach")?.id;
           if (!agentId) throw new Error("Study Coach is unavailable. Try again.");
         }
-        const response = await fetch("/api/conversations", {
+        const response = await workspaceFetch("/api/conversations", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agentId }),
         });
         if (!response.ok) throw new Error("Could not start a conversation.");
@@ -184,12 +186,7 @@ export function ClassroomDashboard({
         draft = { agentId, conversationId: conversation.id, message, attachmentIds, turnId: crypto.randomUUID() };
         pendingDraft.current = draft;
       }
-      const response = await fetch(`/api/conversations/${draft.conversationId}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, attachmentIds, turnId: draft.turnId }),
-        signal: AbortSignal.timeout(15_000),
-      });
+      const response = await submitConversationTurn(draft.conversationId, { kind: "chat", message, attachmentIds, turnId: draft.turnId });
       if (!response.ok) {
         const data: { error?: { message?: string } } = await response.json().catch(() => ({}));
         throw new Error(data.error?.message ?? "Could not send your question.");
@@ -211,7 +208,7 @@ export function ClassroomDashboard({
     setIsConnecting(true);
     setError("");
     try {
-      const res = await fetch("/api/integrations/classroom/connect", { cache: "no-store" });
+      const res = await workspaceFetch("/api/integrations/classroom/connect", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message ?? "Google Classroom OAuth is not configured yet.");
       if (typeof data.authUrl !== "string") throw new Error("Google did not provide an authorization link.");
@@ -463,7 +460,7 @@ export function ClassroomDashboard({
               <button type="button" className="grok-sync-btn" disabled={isSyncing} onClick={async () => {
                 setMaterialsMessage("");
                 try {
-                  const response = await fetch("/api/integrations/classroom/materials", { cache: "no-store" });
+                  const response = await workspaceFetch("/api/integrations/classroom/materials", { cache: "no-store" });
                   const data = await response.json();
                   if (!response.ok) throw new Error(data.error?.message ?? "Materials could not be refreshed.");
                   setMaterials(data.materials ?? []);

@@ -19,7 +19,15 @@
     "db:pg-deploy": "npm run db:pg-sync && prisma migrate deploy --schema prisma/postgres/schema.prisma",
     "db:pg-bootstrap": "npm run db:pg-deploy",
     "worker": "bun scripts/worker.ts",
-    "db:postgres": "docker compose up -d db redis && env DATABASE_URL=postgresql://backoff:backoff@localhost:5432/backoff npm run db:pg-deploy"
+    "db:postgres": "docker compose up -d db redis && env DATABASE_URL=postgresql://backoff:backoff@localhost:5432/backoff npm run db:pg-deploy",
+    "desktop:dev": "electron desktop/main.cjs",
+    "test:desktop": "node --test desktop/*.check.cjs",
+    "desktop:icon": "node desktop/icon.cjs",
+    "desktop:package:review": "node desktop/package.cjs --review",
+    "desktop:package": "node desktop/package.cjs",
+    "desktop:release": "node desktop/package.cjs --sign --notarize",
+    "desktop:inspect": "node desktop/inspect-package.cjs",
+    "desktop:live:codex": "node desktop/live-check.cjs"
   },
   "keywords": [],
   "author": "Abhishek (Abhiman67)",
@@ -37,12 +45,14 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.0",
     "@prisma/client": "6",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.5.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "bcryptjs": "^3.0.3",
+    "electron": "45.5.0",
     "eslint": "9",
     "eslint-config-next": "^16.3.4",
     "next-auth": "^5.0.0-beta.32",

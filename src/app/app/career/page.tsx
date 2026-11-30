@@ -1,8 +1,11 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useWorkspaceFetch } from "@/components/WorkspaceData";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ConfirmDialog, Dialog } from "@/components/Dialog";
 import Dropdown from "@/components/Dropdown";
+import { submitDesktopFeature } from "@/lib/desktop/submit-feature";
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
 
 type Application = {
   id: string;
@@ -55,6 +58,7 @@ type CareerGoal = {
 };
 
 export default function CareerPage() {
+  const workspaceFetch = useWorkspaceFetch();
   const [apps, setApps] = useState<Application[]>([]);
   const [files, setFiles] = useState<FileRow[]>([]);
   const [goals, setGoals] = useState<CareerGoal[]>([]);
@@ -87,15 +91,28 @@ export default function CareerPage() {
   const [draggedAppId, setDraggedAppId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
 
-  const load = () => {
-    fetch("/api/applications").then((r) => r.json()).then((d) => setApps(d.applications ?? []));
-    fetch("/api/files?view=options").then((r) => r.json()).then((d) => setFiles(d.files ?? []));
-    fetch("/api/career/goals").then((r) => r.json()).then((d) => setGoals(d.goals ?? [])).catch(() => undefined);
-  };
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const responses = await Promise.all([
+        workspaceFetch("/api/applications"),
+        workspaceFetch("/api/files?view=options"),
+        workspaceFetch("/api/career/goals"),
+      ]);
+      if (responses.some((response) => !response.ok)) throw new Error("Could not load workspace data. Please retry.");
+      const data = await Promise.all(responses.map((response) => response.json()));
+      setApps(data[0].applications ?? []);
+      setFiles(data[1].files ?? []);
+      setGoals(data[2].goals ?? []);
+      setLoadError("");
+    } catch (cause) {
+      setLoadError(cause instanceof Error ? cause.message : "Could not load workspace data.");
+    }
+  }, [workspaceFetch]);
 
   async function createGoal() {
     if (!goalTitle.trim()) return;
-    await fetch("/api/career/goals", {
+    await workspaceFetch("/api/career/goals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: goalTitle.trim(), targetRole: goalRole.trim() || undefined }),
@@ -108,7 +125,7 @@ export default function CareerPage() {
   async function advanceGoal(g: CareerGoal) {
     const next = g.status === "active" ? "paused" : g.status === "paused" ? "active" : g.status;
     if (next === g.status) return;
-    await fetch(`/api/career/goals/${g.id}`, {
+    await workspaceFetch(`/api/career/goals/${g.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: next }),
@@ -116,11 +133,15 @@ export default function CareerPage() {
     load();
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    // Initial asynchronous list load, repeated only if the account-scoped request function changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
   async function create(stageOverride?: string) {
     if (!company.trim() || !role.trim()) return;
-    await fetch("/api/applications", {
+    await workspaceFetch("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -139,7 +160,7 @@ export default function CareerPage() {
 
   async function move(id: string, status: string) {
     setCareerError("");
-    const response = await fetch("/api/applications", {
+    const response = await workspaceFetch("/api/applications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
@@ -152,7 +173,7 @@ export default function CareerPage() {
     setSavingFollowUp(application.id);
     setCareerError("");
     try {
-      const response = await fetch("/api/applications", {
+      const response = await workspaceFetch("/api/applications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: application.id, followUpDate: followUpDate || null }),
@@ -180,7 +201,7 @@ export default function CareerPage() {
     if (!deletingApp) return;
     setIsDeleting(true);
     try {
-      await fetch(`/api/applications?id=${deletingApp.id}`, { method: "DELETE" });
+      await workspaceFetch(`/api/applications?id=${deletingApp.id}`, { method: "DELETE" });
       setDeletingApp(null);
       load();
     } finally {
@@ -190,7 +211,7 @@ export default function CareerPage() {
 
   async function saveNotes() {
     if (!editingNotesApp) return;
-    await fetch("/api/applications", {
+    await workspaceFetch("/api/applications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: editingNotesApp.id, notes: notesText }),
@@ -200,7 +221,7 @@ export default function CareerPage() {
   }
 
   async function analyze() {
-    const res = await fetch("/api/career/analyze", {
+    const res = await workspaceFetch("/api/career/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fileId: resumeId || undefined, targetRole }),
@@ -211,14 +232,22 @@ export default function CareerPage() {
   async function coverLetter(app: Application) {
     setDraftingApp(app);
     setIsDrafting(true);
+    setCareerError("");
     try {
-      const res = await fetch("/api/career/cover-letter", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applicationId: app.id }),
-      });
-      const d = await res.json();
-      setDraft(d.draft ?? "");
+      if (isDesktopWorkspace() && window.vidyasarthiDesktop) {
+        const response = await submitDesktopFeature({ kind: "career_letter", turnId: crypto.randomUUID(), applicationId: app.id, resumeFileId: resumeId || undefined });
+        const result = await response.json();
+        setDraft(typeof result.draft === "string" ? result.draft : "");
+      } else {
+        const res = await workspaceFetch("/api/career/cover-letter", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ applicationId: app.id }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message ?? "Could not prepare a cover letter starter.");
+        setDraft(data.draft ?? "");
+      }
+    } catch (error) {
+      setCareerError(error instanceof Error ? error.message : "Could not prepare a cover letter draft.");
     } finally {
       setIsDrafting(false);
     }
@@ -249,6 +278,7 @@ export default function CareerPage() {
 
   return (
     <>
+      {loadError && <p role="alert">{loadError} <button onClick={load}>Retry</button></p>}
       <div className="page-head">
         <div>
           <h1>Career center</h1>
@@ -259,12 +289,12 @@ export default function CareerPage() {
 
       <div className="grid">
         <section className="card">
-          <span className="tag" style={{ background: "#e4f0df", color: "#2d6325" }}>Profile strength</span>
+          <span className="tag" style={{ background: "#e4f0df", color: "#2d6325" }}>Keyword coverage estimate</span>
           <h2 style={{ fontSize: 36, marginTop: 14 }}>{strength}%</h2>
           <p style={{ fontSize: 13, lineHeight: 1.5 }}>
             {analysis
               ? `Skills found: ${analysis.skills?.join(", ") || "none"}. Missing: ${analysis.missing?.join(", ") || "none"}.`
-              : "Analyze your resume against target roles to uncover matching keywords and gaps."}
+            : "Compare resume text with a fixed role keyword list. This is a rough estimate, not an ATS score."}
           </p>
           <div className="progress" style={{ marginTop: 12 }}>
             <i style={{ width: `${strength}%`, background: "#91be89" }} />
@@ -350,9 +380,9 @@ export default function CareerPage() {
             {/* ATS Score Header */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, paddingBottom: 14, borderBottom: "1px solid var(--color-line)" }}>
               <div>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--color-muted)" }}>ATS Match Evaluation</span>
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--color-muted)" }}>Keyword coverage estimate</span>
                 <h3 style={{ fontSize: 18, fontWeight: 800, margin: "2px 0 0" }}>
-                  {analysis.atsScore ?? 75}% — {analysis.matchTier ?? "Target Role Match"}
+                  {analysis.atsScore ?? 0}% — {analysis.matchTier ?? "Keyword match"}
                 </h3>
               </div>
               <span className="tag" style={{ background: (analysis.atsScore ?? 75) >= 80 ? "#e4f0df" : "#fef3c7", color: (analysis.atsScore ?? 75) >= 80 ? "#2d6325" : "#92400e", fontWeight: 700 }}>
@@ -629,7 +659,7 @@ export default function CareerPage() {
                                 type="button"
                                 onClick={() => coverLetter(a)}
                                 className="career-card-action career-card-action-primary"
-                                title="Draft cover letter with AI"
+                                title="Create a cover letter draft"
                               >
                                 Letter
                               </button>
@@ -736,11 +766,11 @@ export default function CareerPage() {
         )}
       </section>
 
-      {/* AI Generated Cover Letter Drawer */}
+      {/* Cover letter draft */}
       {draft && (
         <section className="panel" style={{ marginTop: 18 }}>
           <div className="panel-head">
-            <h2>Generated cover letter for {draftingApp?.role} at {draftingApp?.company}</h2>
+            <h2>Cover letter starter for {draftingApp?.role} at {draftingApp?.company}</h2>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <span className="tag">DRAFT — Career Scout</span>
               <button
@@ -756,9 +786,9 @@ export default function CareerPage() {
               </button>
             </div>
           </div>
-          <p style={{ fontSize: 13, whiteSpace: "pre-wrap", lineHeight: 1.65, background: "var(--color-paper)", padding: 18, borderRadius: 14, border: "1px solid var(--color-line)" }}>
-            {draft}
-          </p>
+          <label className="sr-only" htmlFor="career-letter-draft">Edit cover letter draft</label>
+          <textarea id="career-letter-draft" value={draft} onChange={(event) => setDraft(event.target.value)} rows={14} className="qa-control" style={{ width: "100%", height: "auto", lineHeight: 1.65, whiteSpace: "pre-wrap" }} />
+          <p className="hint">Review every claim before using this draft. VidyaSarthi does not send applications.</p>
         </section>
       )}
 

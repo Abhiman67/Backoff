@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { handleApi, invalid, notFound } from "@/lib/api";
@@ -9,7 +10,8 @@ async function ownedActiveRoutine(ownerId: string, routineId: string) {
   return r;
 }
 
-export const POST = handleApi<{ id: string }>(async (_req, { userId: id }, params) => {
+export const POST = handleApi<{ id: string }>(async (req, { userId: id }, params) => {
+  if (!z.object({ executor: z.literal("hosted").optional() }).strict().safeParse(await req.json().catch(() => ({}))).success) throw invalid("Routines support hosted execution only. Desktop scheduling is unavailable.");
   const r = await ownedActiveRoutine(id, params.id);
   if (r.status === "paused") throw invalid("Responsibility is paused. Resume it first.");
   if (r.status === "archived") throw invalid("Responsibility is archived.");

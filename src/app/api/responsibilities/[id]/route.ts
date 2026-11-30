@@ -5,6 +5,7 @@ import { handleApi, invalid, notFound } from "@/lib/api";
 import { ACTION_POLICIES, isValidSchedule, nextRunAfter } from "@/lib/responsibilities";
 
 const updateSchema = z.object({
+  executor: z.literal("hosted").optional(),
   title: z.string().min(1).max(160).optional(),
   instruction: z.string().max(2000).optional(),
   triggerValue: z.string().min(1).max(40).optional(),

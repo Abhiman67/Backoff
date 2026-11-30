@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -9,9 +10,11 @@ import { TypingIndicator } from "@/components/TypingIndicator";
 import { ConfirmDialog, PromptDialog, Dialog } from "@/components/Dialog";
 import Dropdown from "@/components/Dropdown";
 import { studyCoachThreadId } from "@/lib/study-coach-thread";
+import { DesktopChatProgress } from "@/components/DesktopChatProgress";
+import { submitConversationTurn, isDesktopWorkspace } from "@/lib/desktop/submit-turn";
 import { SUGGESTED_PROMPTS } from "@/lib/agents";
 
-type Msg = { role: string; content: string };
+type Msg = { role: string; content: string; sources?: { id: string; label: string }[] };
 type Conv = { id: string; title: string; projectId: string | null };
 type Notice = { kind: "citation" | "approval"; label: string; approvalId?: string; description?: string; sourceId?: string };
 
@@ -88,7 +91,7 @@ export default function ChatPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const reloadProjects = useCallback(async () => {
-    const res = await fetch("/api/projects");
+    const res = await workspaceFetch("/api/projects");
     if (res.ok) {
       const d = await res.json();
       setProjects(d.projects ?? []);
@@ -96,16 +99,16 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/agents").then((r) => r.json()).then((d) => {
+    workspaceFetch("/api/agents").then((r) => r.json()).then((d) => {
       setAgent((d.agents ?? []).find((a: { id: string }) => a.id === agentId) ?? null);
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reloadProjects();
-    fetch("/api/files").then((r) => r.json()).then((d) => setFiles((d.files ?? []).slice(0, 5)));
+    workspaceFetch("/api/files").then((r) => r.json()).then((d) => setFiles((d.files ?? []).slice(0, 5)));
   }, [agentId, reloadProjects]);
 
   const loadList = useCallback(async () => {
-    const res = await fetch(`/api/agents/${agentId}/conversations`);
+    const res = await workspaceFetch(`/api/agents/${agentId}/conversations`);
     if (res.ok) {
       const d = await res.json();
       setConvs(d.conversations ?? []);
@@ -113,10 +116,12 @@ export default function ChatPage() {
   }, [agentId]);
 
   const loadConv = useCallback(async (id: string) => {
-    const res = await fetch(`/api/conversations/${id}`);
+    const res = await workspaceFetch(`/api/conversations/${id}`);
     if (!res.ok) return;
     const data = await res.json();
-    setMessages((data.conversation.messages ?? []).filter((m: Msg) => m.role === "user" || m.role === "assistant").map((m: Msg) => ({ role: m.role, content: m.content })));
+    setMessages((data.conversation.messages ?? []).filter((m: Msg) => m.role === "user" || m.role === "assistant").map((m: Msg) => ({ role: m.role, content: m.content, sources: m.sources })));
+    const latestReply = (data.conversation.messages ?? []).filter((m: Msg) => m.role === "assistant").at(-1);
+    setNotices((latestReply?.sources ?? []).map((source: { id: string; label: string }) => ({ kind: "citation", label: source.label, sourceId: source.id })));
     setProjectId(data.conversation.projectId ?? "");
   }, []);
 
@@ -130,7 +135,7 @@ export default function ChatPage() {
     }
     setProjectId(nextProj);
     if (convId) {
-      await fetch(`/api/conversations/${convId}`, {
+      await workspaceFetch(`/api/conversations/${convId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId: nextProj || null }),
@@ -141,7 +146,7 @@ export default function ChatPage() {
   async function createProject(name: string) {
     setCreatingProject(true);
     try {
-      const res = await fetch("/api/projects", {
+      const res = await workspaceFetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -203,7 +208,7 @@ export default function ChatPage() {
 
   async function handleFeedback(vote: "up" | "down") {
     try {
-      await fetch("/api/usage", {
+      await workspaceFetch("/api/usage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: `message_feedback_${vote}` }),
@@ -212,7 +217,7 @@ export default function ChatPage() {
   }
 
   async function start(): Promise<string> {
-    const res = await fetch("/api/conversations", {
+    const res = await workspaceFetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agentId, projectId: projectId || undefined }),
@@ -248,7 +253,21 @@ export default function ChatPage() {
     setMessages((m) => [...m, { role: "user", content: text }]);
     abort.current = new AbortController();
     try {
-      const res = await fetch(`/api/conversations/${id}`, {
+      if (isDesktopWorkspace()) {
+      const res = await submitConversationTurn(id, { kind: "chat", message: text, turnId: crypto.randomUUID() });
+      if (!res.ok) throw new Error("Could not submit the chat request.");
+      let pending = true;
+      while (pending && !abort.current.signal.aborted) {
+        const response = await workspaceFetch(`/api/conversations/${id}?latest=1&turn=1`, { signal: abort.current.signal });
+        if (!response.ok) throw new Error("Could not refresh the conversation.");
+        const data: { turn: { status: string } | null } = await response.json();
+        if (data.turn?.status === "dead_letter") throw new Error("The desktop request was interrupted. Use the recovery or retry controls.");
+        pending = Boolean(data.turn && ["queued", "running", "retrying"].includes(data.turn.status));
+        if (pending) await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+      await loadConv(id);
+      } else {
+      const res = await workspaceFetch(`/api/conversations/${id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text }),
@@ -284,10 +303,11 @@ export default function ChatPage() {
           } catch {}
         }
       }
+      }
       loadList();
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setError("Response failed. Your data is safe — retry.");
+      if (!(err instanceof Error) || err.name !== "AbortError") {
+        setError(err instanceof Error ? err.message : "Response failed. Recover or retry the request.");
       }
     } finally {
       setBusy(false);
@@ -298,7 +318,7 @@ export default function ChatPage() {
     if (!convId || !title.trim()) return;
     setSavingTitle(true);
     try {
-      await fetch(`/api/conversations/${convId}`, {
+      await workspaceFetch(`/api/conversations/${convId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: title.trim() }),
@@ -322,7 +342,7 @@ export default function ChatPage() {
     if (!convId) return;
     setDeleting(true);
     try {
-      const response = await fetch(`/api/conversations/${convId}`, { method: "DELETE" });
+      const response = await workspaceFetch(`/api/conversations/${convId}`, { method: "DELETE" });
       if (!response.ok) {
         setShowDeleteModal(false);
         setError("Could not delete this conversation.");
@@ -481,6 +501,7 @@ export default function ChatPage() {
             )}
 
             {/* Render Claude Messages */}
+            <DesktopChatProgress key={convId} conversationId={convId} />
             {messages.map((m, i) => (
               <ChatMessage
                 key={i}
@@ -604,7 +625,7 @@ export default function ChatPage() {
                 {busy ? (
                   <button
                     type="button"
-                    onClick={() => abort.current?.abort()}
+                    onClick={() => { abort.current?.abort(); void window.vidyasarthiDesktop?.cancel(convId); }}
                     className="button secondary sm"
                     title="Stop generating response"
                     aria-label="Stop generation"

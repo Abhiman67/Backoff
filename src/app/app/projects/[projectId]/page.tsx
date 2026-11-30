@@ -1,4 +1,5 @@
 "use client";
+import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useState, useCallback, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,8 +38,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const load = useCallback(async () => {
     try {
       const [pRes, aRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}`),
-        fetch("/api/agents"),
+        workspaceFetch(`/api/projects/${projectId}`),
+        workspaceFetch("/api/agents"),
       ]);
       if (pRes.ok) {
         const pData = await pRes.json();
@@ -57,7 +58,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
   async function toggleTask(t: Task) {
     const nextStatus = t.status === "completed" ? "todo" : "completed";
-    await fetch("/api/tasks", {
+    await workspaceFetch("/api/tasks", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: t.id, status: nextStatus }),
@@ -67,7 +68,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
   async function addTask() {
     if (!newTaskTitle.trim()) return;
-    await fetch("/api/tasks", {
+    await workspaceFetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -82,7 +83,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
   async function addMilestone() {
     if (!newMilestone.trim()) return;
-    await fetch(`/api/projects/${projectId}/milestones`, {
+    await workspaceFetch(`/api/projects/${projectId}/milestones`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: newMilestone.trim() }),
@@ -92,7 +93,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   }
 
   async function toggleMilestone(m: Milestone) {
-    await fetch(`/api/projects/${projectId}/milestones`, {
+    await workspaceFetch(`/api/projects/${projectId}/milestones`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: m.id, status: m.status === "completed" ? "todo" : "completed" }),
@@ -102,7 +103,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
 
   async function addRisk() {
     if (!newRisk.trim()) return;
-    await fetch(`/api/projects/${projectId}/risks`, {
+    await workspaceFetch(`/api/projects/${projectId}/risks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: newRisk.trim() }),
@@ -112,7 +113,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   }
 
   async function resolveRisk(r: Risk) {
-    await fetch(`/api/projects/${projectId}/risks`, {
+    await workspaceFetch(`/api/projects/${projectId}/risks`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: r.id, status: r.status === "open" ? "resolved" : "open" }),
@@ -121,7 +122,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   }
 
   async function updateStatus(status: string) {
-    await fetch(`/api/projects/${projectId}`, {
+    await workspaceFetch(`/api/projects/${projectId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -132,7 +133,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   async function handleConfirmDelete() {
     setDeleting(true);
     try {
-      await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
+      await workspaceFetch(`/api/projects/${projectId}`, { method: "DELETE" });
       router.push("/app/projects");
     } finally {
       setDeleting(false);
