@@ -112,25 +112,27 @@ export default function CareerPage() {
 
   async function createGoal() {
     if (!goalTitle.trim()) return;
-    await workspaceFetch("/api/career/goals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: goalTitle.trim(), targetRole: goalRole.trim() || undefined }),
-    });
-    setGoalTitle("");
-    setGoalRole("");
-    load();
+    setCareerError("");
+    try {
+      const response = await workspaceFetch("/api/career/goals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: goalTitle.trim(), targetRole: goalRole.trim() || undefined }) });
+      if (!response.ok) throw new Error("Could not save this career goal.");
+      setGoalTitle(""); setGoalRole(""); await load();
+    } catch (error) { setCareerError(error instanceof Error ? error.message : "Could not save this career goal."); }
   }
 
   async function advanceGoal(g: CareerGoal) {
     const next = g.status === "active" ? "paused" : g.status === "paused" ? "active" : g.status;
     if (next === g.status) return;
-    await workspaceFetch(`/api/career/goals/${g.id}`, {
+    setCareerError("");
+    try {
+    const response = await workspaceFetch(`/api/career/goals/${g.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: next }),
     });
-    load();
+    if (!response.ok) throw new Error("Could not update this career goal.");
+    await load();
+    } catch (error) { setCareerError(error instanceof Error ? error.message : "Could not update this career goal."); }
   }
 
   useEffect(() => {
@@ -141,7 +143,9 @@ export default function CareerPage() {
 
   async function create(stageOverride?: string) {
     if (!company.trim() || !role.trim()) return;
-    await workspaceFetch("/api/applications", {
+    setCareerError("");
+    try {
+    const response = await workspaceFetch("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -151,11 +155,13 @@ export default function CareerPage() {
         status: stageOverride || initialStatus,
       }),
     });
+    if (!response.ok) throw new Error("Could not save this application.");
     setCompany("");
     setRole("");
     setUrl("");
     setInitialStatus("saved");
-    load();
+    await load();
+    } catch (error) { setCareerError(error instanceof Error ? error.message : "Could not save this application."); }
   }
 
   async function move(id: string, status: string) {
@@ -166,7 +172,7 @@ export default function CareerPage() {
       body: JSON.stringify({ id, status }),
     });
     if (!response.ok) { setCareerError("Could not update the application stage. Try again."); return; }
-    load();
+    await load();
   }
 
   async function saveFollowUpDate(application: Application, followUpDate: string) {
@@ -200,10 +206,14 @@ export default function CareerPage() {
   async function handleConfirmDelete() {
     if (!deletingApp) return;
     setIsDeleting(true);
+    setCareerError("");
     try {
-      await workspaceFetch(`/api/applications?id=${deletingApp.id}`, { method: "DELETE" });
+      const response = await workspaceFetch(`/api/applications?id=${deletingApp.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Could not delete this application.");
       setDeletingApp(null);
-      load();
+      await load();
+    } catch (error) {
+      setCareerError(error instanceof Error ? error.message : "Could not delete this application.");
     } finally {
       setIsDeleting(false);
     }
@@ -211,22 +221,31 @@ export default function CareerPage() {
 
   async function saveNotes() {
     if (!editingNotesApp) return;
-    await workspaceFetch("/api/applications", {
+    setCareerError("");
+    try {
+    const response = await workspaceFetch("/api/applications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: editingNotesApp.id, notes: notesText }),
     });
+    if (!response.ok) throw new Error("Could not save these notes.");
     setEditingNotesApp(null);
-    load();
+    await load();
+    } catch (error) { setCareerError(error instanceof Error ? error.message : "Could not save these notes."); }
   }
 
   async function analyze() {
+    setCareerError("");
+    try {
     const res = await workspaceFetch("/api/career/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileId: resumeId || undefined, targetRole }),
+      body: JSON.stringify({ fileId: resumeId, targetRole }),
     });
-    setAnalysis(await res.json());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message ?? "Could not review this resume.");
+    setAnalysis(data);
+    } catch (error) { setCareerError(error instanceof Error ? error.message : "Could not review this resume."); }
   }
 
   async function coverLetter(app: Application) {
@@ -274,7 +293,7 @@ export default function CareerPage() {
   }, [apps]);
 
   const active = apps.filter((a) => !["offer", "rejected"].includes(a.status)).length;
-  const strength = analysis ? Math.min(60 + (analysis.skills?.length ?? 0) * 5, 98) : 76;
+  const strength = analysis?.atsScore ?? 0;
 
   return (
     <>
@@ -290,11 +309,11 @@ export default function CareerPage() {
       <div className="grid">
         <section className="card">
           <span className="tag" style={{ background: "#e4f0df", color: "#2d6325" }}>Keyword coverage estimate</span>
-          <h2 style={{ fontSize: 36, marginTop: 14 }}>{strength}%</h2>
+          <h2 style={{ fontSize: 36, marginTop: 14 }}>{analysis ? `${strength}%` : "—"}</h2>
           <p style={{ fontSize: 13, lineHeight: 1.5 }}>
             {analysis
               ? `Skills found: ${analysis.skills?.join(", ") || "none"}. Missing: ${analysis.missing?.join(", ") || "none"}.`
-            : "Compare resume text with a fixed role keyword list. This is a rough estimate, not an ATS score."}
+              : "Select a resume to compare its text with a fixed role keyword list. This is a rough estimate, not an ATS score."}
           </p>
           <div className="progress" style={{ marginTop: 12 }}>
             <i style={{ width: `${strength}%`, background: "#91be89" }} />
@@ -385,7 +404,7 @@ export default function CareerPage() {
                   {analysis.atsScore ?? 0}% — {analysis.matchTier ?? "Keyword match"}
                 </h3>
               </div>
-              <span className="tag" style={{ background: (analysis.atsScore ?? 75) >= 80 ? "#e4f0df" : "#fef3c7", color: (analysis.atsScore ?? 75) >= 80 ? "#2d6325" : "#92400e", fontWeight: 700 }}>
+              <span className="tag" style={{ background: (analysis.atsScore ?? 0) >= 80 ? "#e4f0df" : "#fef3c7", color: (analysis.atsScore ?? 0) >= 80 ? "#2d6325" : "#92400e", fontWeight: 700 }}>
                 Role: {ROLES.find((r) => r.value === targetRole)?.label}
               </span>
             </div>
@@ -467,7 +486,7 @@ export default function CareerPage() {
               {apps.length} total applications
             </span>
             <div className="notion-view-switch" role="tablist" aria-label="Tracker layout">
-              <button
+                <button
                 type="button"
                 role="tab"
                 aria-selected={trackerMode === "kanban"}
@@ -660,6 +679,7 @@ export default function CareerPage() {
                                 onClick={() => coverLetter(a)}
                                 className="career-card-action career-card-action-primary"
                                 title="Create a cover letter draft"
+                                disabled={isDrafting}
                               >
                                 Letter
                               </button>

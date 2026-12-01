@@ -1,4 +1,4 @@
-// Production-mode navigation proof against a disposable loopback service only.
+// Navigation proof against a disposable loopback service only.
 const { app, BrowserWindow, session } = require('electron');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -30,17 +30,24 @@ app.whenReady().then(async () => {
     await request('/api/auth/callback/credentials', { email, password, csrfToken, callbackUrl: origin + '/app' }, true);
     await request('/api/profile', { onboardingDone: true });
     await request('/api/agents/ensure', { template: 'study-coach' });
-    await request('/api/tasks', { title: 'Navigation fixture task', dueDate: new Date().toISOString() });
-    await request('/api/projects', { name: 'Navigation fixture project' });
-    await request('/api/subjects', { name: 'Navigation fixture subject' });
-    await request('/api/notes', { title: 'Navigation fixture note', content: '# Fixture note' });
+    const { task } = await (await request('/api/tasks', { title: 'Navigation fixture task', dueDate: new Date().toISOString() })).json();
+    const { project } = await (await request('/api/projects', { name: 'Navigation fixture project' })).json();
+    const { subject } = await (await request('/api/subjects', { name: 'Navigation fixture subject', topics: ['Fixture topic'] })).json();
+    const { note } = await (await request('/api/notes', { title: 'Navigation fixture note', content: '# Fixture note' })).json();
+    await request('/api/notes', { title: 'Navigation linked note', content: 'Related: [[Navigation fixture note]]' });
+    const { goal } = await (await request('/api/career/goals', { title: 'Navigation fixture career goal', targetRole: 'Product designer' })).json();
+    const { agents } = await (await request('/api/agents?view=roster')).json();
+    const studyCoach = agents.find(agent => agent.template === 'study-coach');
+    assert.ok(studyCoach, 'Study Coach fixture must exist.');
     const isolated = session.fromPartition(`navigation-${randomUUID()}`);
     for (const [name,value] of jar) await isolated.cookies.set({ url: origin, name, value });
-    const calls = [], errors = [];
+    const calls = [], errors = [], expectedClassroomDisconnects = [];
     isolated.webRequest.onCompleted((details) => {
       if (details.url.startsWith(origin + '/api/')) {
-        calls.push({ path: new URL(details.url).pathname + new URL(details.url).search, method: details.method, status: details.statusCode });
-        if (details.statusCode >= 400) errors.push(`${details.statusCode} ${details.url}`);
+        const pathname = new URL(details.url).pathname;
+        calls.push({ path: pathname + new URL(details.url).search, method: details.method, status: details.statusCode });
+        if (details.statusCode === 404 && ['/api/integrations/classroom/courses', '/api/integrations/classroom/materials'].includes(pathname)) expectedClassroomDisconnects.push(pathname);
+        else if (details.statusCode >= 400) errors.push(`${details.statusCode} ${details.url}`);
       }
     });
     const window = new BrowserWindow({ show: false, webPreferences: { session: isolated, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -57,6 +64,11 @@ app.whenReady().then(async () => {
     async function visit(path, ready) {
       console.log('Visit', path);
       await js(`document.querySelector('.dash-nav a[href="${path}"]').click()`);
+      await waitFor(`location.pathname === ${JSON.stringify(path)} && (${ready})`);
+    }
+    async function visitNested(path, ready = '!!document.querySelector("h1")') {
+      console.log('Visit', path);
+      await window.loadURL(origin + path);
       await waitFor(`location.pathname === ${JSON.stringify(path)} && (${ready})`);
     }
     await window.loadURL(origin + '/app/projects');
@@ -80,10 +92,64 @@ app.whenReady().then(async () => {
     await visit('/app/settings', '!!document.querySelector("h1")');
     await visit('/app/today', 'document.body.innerText.includes("Navigation fixture task")');
     await visit('/app/agents', '!!document.querySelector("h1")');
+    for (const path of [
+      '/app/projects/new',
+      `/app/projects/${project.id}`,
+      `/app/learning/${subject.id}`,
+      `/app/assignments/${task.id}`,
+      `/app/agents/${studyCoach.id}`,
+      `/app/career/${goal.id}`,
+      [`/app/classroom/${subject.id}`, 'document.body.innerText.includes("Google Classroom is not connected")'],
+      '/app/knowledge/graph',
+      '/app/knowledge/folders',
+      '/app/knowledge/templates',
+      `/app/knowledge/${note.id}/history`,
+      '/app/settings/profile',
+      '/app/settings/integrations',
+      '/app/settings/memory',
+      '/app/settings/privacy',
+      '/app/settings/audit',
+      '/app/approvals',
+      '/app/notifications',
+      '/app/progress',
+      '/app/files',
+      '/app/usage',
+    ]) await visitNested(...(Array.isArray(path) ? path : [path]));
     await visit('/app', 'document.body.innerText.includes("Navigation fixture task")');
     await new Promise(resolve => setTimeout(resolve, 1000));
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ result:'PASS', checks:['all ten sidebar destinations','populated task/project/subject/note pages','repeat visit avoids project list request','UI write invalidates lists','new data survives cross-tab revisit','no failed API responses'], apiRequests:calls.length }, null, 2));
+    assert.equal(expectedClassroomDisconnects.length, 2, 'The unconnected Classroom page must report both required connections as unavailable.');
+    const publicSession = session.fromPartition(`public-navigation-${randomUUID()}`);
+    const publicErrors = [];
+    publicSession.webRequest.onCompleted((details) => {
+      if (details.url.startsWith(origin + '/api/') && details.statusCode >= 400) publicErrors.push(`${details.statusCode} ${details.url}`);
+    });
+    const publicWindow = new BrowserWindow({ show: false, webPreferences: { session: publicSession, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    publicWindow.webContents.on('render-process-gone', (_event, details) => publicErrors.push(details.reason));
+    const publicJs = (code) => publicWindow.webContents.executeJavaScript(code);
+    async function visitPublic(path, ready = 'document.body.innerText.length > 50') {
+      console.log('Visit public', path);
+      await publicWindow.loadURL(origin + path);
+      await waitForPublic(`location.pathname === ${JSON.stringify(path)} && (${ready})`);
+    }
+    async function waitForPublic(code) {
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        if (await publicJs(code)) return;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      throw new Error(`Timed out: ${code}; ${await publicJs('document.body.innerText.slice(0,1500)')}`);
+    }
+    for (const path of [
+      '/', '/agents', '/how-it-works', '/pricing', '/prototype', '/login', '/signup',
+      '/forgot-password', '/invite/accept', '/privacy', '/terms', '/security', '/accessibility',
+    ]) await visitPublic(path);
+    await visitPublic('/status', 'document.body.innerText.includes("Operational")');
+    await publicWindow.loadURL(origin + '/app');
+    await waitForPublic('location.pathname === "/login"');
+    assert.deepEqual(publicErrors, []);
+    console.log(JSON.stringify({ result:'PASS', checks:['all ten sidebar destinations','21 nested workspace routes rendered including disconnected Classroom state','populated task/project/subject/note pages','repeat visit avoids project list request','UI write invalidates lists','new data survives cross-tab revisit','14 public pages rendered','signed-out /app redirects to sign-in','no unexpected API failures'], apiRequests:calls.length, expectedClassroomDisconnects:expectedClassroomDisconnects.length, publicApiErrors:publicErrors.length }, null, 2));
+    publicWindow.destroy();
     clearTimeout(timeout); window.destroy(); app.exit(0);
   } catch (error) { console.error(error); app.exit(1); }
 });

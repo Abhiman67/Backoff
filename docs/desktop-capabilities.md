@@ -10,9 +10,7 @@ The Mac app saves one account and service scoped default, Gemini or Codex CLI. I
 | Assignment practice | Saved Mac provider, structured JSON | Select up to three authorized excerpts, validate source indices and unchanged text, persist questions with server-assigned IDs and source metadata |
 | Agent workspace goal | Saved Mac provider, structured JSON | Authorize run and bounded workspace context; validate plan; create fixed tool steps; execute through existing orchestrator and approval gates |
 | Career cover letter in the Mac app | Saved Mac provider, grounded draft using selected resume and application details | Authorize application and optional ready resume; verify both are unchanged; persist draft for editing. No message is sent. |
-| Career cover letter in a browser | Fixed editable starter template | Uses application company and role; does not call an AI provider. |
 | Explicit placeholder resume template | No model call or private context lookup | Build the existing static template and save a draft |
-| Career cover letter in browser | Fixed editable starter template | Uses application company and role; does not call an AI provider |
 | Selected local project | Codex CLI, isolated text copy, per-run command consent | No project source upload to the workspace; apply requires native approval on the Mac |
 | Scheduled routines and Routines “Run now” | Hosted service only, explicitly labeled in Routines | Existing scheduler, server AI configuration, run status and notifications |
 | File extraction and OCR | Hosted ingestion, independent of the Mac default | Parse supported text, DOCX and PDF; local OCR on the service; store extracted text |

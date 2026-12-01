@@ -4,6 +4,21 @@ Implementation and verification ran on 27–28 November 2026. The development ho
 
 The subsequent [navigation verification](navigation-verification.md) records the 28 November performance fixes and their separate fixture evidence.
 
+## Follow-up verification — 30 November 2026
+
+The Career analysis, cover-letter safeguards, memory cleanup, and public Status page received follow-up changes after the checks below. Verification on the current worktree:
+
+- `npm test`: 114 tests passed in 22 files.
+- `npm run test:integration`: 48 tests passed in 8 files.
+- `npm run test:desktop`: 17 checks passed.
+- `npm run lint`, `npm run typecheck`, targeted ESLint, and `git diff --check` passed.
+- `npm run build -- --webpack` passed with dummy auth settings and a disposable migrated SQLite database. Next.js emitted a non-fatal warning that the optional `@valkey/valkey-glide` package is not installed. The default Turbopack build could not spawn its CSS worker in this sandbox; the supported webpack build completed and enumerated all app and API routes.
+- The Status page was opened in a browser against both the disposable development service and the optimized production build. Both displayed a live connected database check plus an unconfigured queue; the production run exercised the validated health response schema.
+- `desktop/navigation-smoke.cjs` passed against the current code on an isolated development service: ten sidebar destinations, 21 nested workspace routes, and 14 public pages. It checked populated task/project/subject/note views, one UI project creation, revisit persistence/cache behavior, the signed-out `/app` redirect, and no unexpected API failures across 91 authenticated API requests. Classroom's disconnected page displayed its expected recovery state; the two `CLASSROOM_NOT_CONNECTED` API responses were expected. The 14 public pages had zero API failures. Google-authorized course contents remain an external check.
+- The deployed public health endpoint returned `healthy`, with the database connected and Redis not configured, during a read-only check on 30 November. This confirms current service/database reachability; it does not verify historical uptime, every page, or a Mac pairing flow.
+
+The temporary browser service, account, Electron profile, and database were removed. This does not replace the hosted account, OAuth, live Gemini, or signed-download checks below.
+
 ## Implemented behavior
 
 - Saved Mac provider routing for chat, file summary/flashcards/quiz, assignment practice and workspace planning. The service validates authorized context and structured outputs, persists results, and retains workspace approval authority.
@@ -18,8 +33,8 @@ See [the capability map](desktop-capabilities.md) and [release guide](desktop-re
 
 | Check actually run | Result |
 | --- | --- |
-| `npm test` | 112 tests passed in 22 files (including the subsequent navigation checks) |
-| `npm run test:integration` | 47 tests passed in 8 files, disposable migrated SQLite database and temporary storage |
+| `npm test` | 114 tests passed in 22 files (including the subsequent navigation checks) |
+| `npm run test:integration` | 48 tests passed in 8 files, disposable migrated SQLite database and temporary storage |
 | `npm run test:desktop` | 17 checks passed, including project conflicts/recovery, stream parsing, account-scoped settings and Today isolation |
 | `npm run typecheck` | Passed |
 | Targeted ESLint for desktop, new desktop APIs/contracts, Today, provider-routing UI and touched supporting files | Passed |
@@ -64,11 +79,12 @@ Package inspection passed for the runtime allowlist, icon, arm64 executable, app
 
 ## Exact remaining external dependencies
 
-1. The actual trusted hosted HTTPS origin, with this service code, authentication settings, desktop endpoints and the additive Profile timezone migration deployed.
-2. A Developer ID Application signing identity and notarization Keychain profile. The signing/notarization path is configured but has not been exercised with release credentials.
-3. A download destination and access to publish the signed archive and checksum.
-4. An explicit suitable Gemini key/model for bounded live inference verification, and the user performing Google OAuth against the deployed service.
-5. Downloaded-installation, Gatekeeper, manual update and rollback checks on M1/macOS 15 and a newer supported macOS environment.
+1. A Developer ID Application signing identity and notarization Keychain profile. The signing/notarization path is configured but has not been exercised with release credentials.
+2. A download destination and access to publish the signed archive and checksum.
+3. An explicit suitable Gemini key/model for bounded live inference verification, and the user completing the Mac app's Google OAuth pairing against the deployed service.
+4. Downloaded-installation, Gatekeeper, manual update and rollback checks on M1/macOS 15 and a newer supported macOS environment.
+
+The hosted service, desktop routes, timezone migration, and current database connectivity are deployed. A read-only production health check on 30 November returned healthy; authenticated desktop session routing is also responding. This does not prove that this Mac app has been paired to the account or that live model inference works. The build Mac currently has zero valid code-signing identities, so a Developer ID certificate must be installed before signing can begin.
 
 The normal student database and real `.env` files were not changed. Existing unrelated uncommitted work remains. Native UI checks use a copied temporary service, its own database and app data, and port 3148; localhost:3000 is not stopped or repurposed.
 
@@ -82,4 +98,4 @@ Packaging was run from this preserved working tree with pinned installed depende
 
 ## Hosted login follow-up
 
-The real origin was supplied after the initial review delivery. See [the prepared login deployment](desktop-login-deployment.md) for the confirmed hosted endpoint failure, corrected app artifact, production build checks and the subsequently approved and completed production migration/deployment. The corrected app is open on the user’s Mac for personal login testing. The earlier review ZIP above remains a disconnected inspection artifact.
+The real origin was supplied after the initial review delivery. See [the prepared login deployment](desktop-login-deployment.md) for the confirmed hosted endpoint failure, corrected app artifact, production build checks and the subsequently approved and completed production migration/deployment. The corrected hosted-login app artifact is available for personal login and pairing testing. The earlier review ZIP above remains a disconnected inspection artifact.

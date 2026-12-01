@@ -31,15 +31,10 @@ export default function MemorySettings() {
     setClearingId(agentId);
     setFeedback("");
     try {
-      const listResponse = await workspaceFetch(`/api/agents/${agentId}/conversations?take=100`);
-      if (!listResponse.ok) throw new Error("Could not load this agent's conversations.");
-      const list = await listResponse.json();
-      if (list.nextCursor) throw new Error("This agent has more than 100 conversations. Delete them from the conversation list in smaller batches.");
-      for (const conversation of list.conversations ?? []) {
-        const response = await workspaceFetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });
-        if (!response.ok) throw new Error(`Stopped after deleting some conversations. Could not delete ${conversation.title}.`);
-      }
-      setFeedback(`Conversation history cleared for ${agentName}.`);
+      const response = await workspaceFetch(`/api/agents/${agentId}/conversations`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message ?? "Could not clear conversation history.");
+      setFeedback(`Cleared ${result.deleted} conversations for ${agentName}.`);
       setTargetAgent(null);
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not clear conversation history.");
@@ -122,7 +117,7 @@ export default function MemorySettings() {
         onClose={() => setTargetAgent(null)}
         onConfirm={handleConfirmClear}
         title={`Reset memory for ${targetAgent?.name}?`}
-        description={`Delete up to 100 conversations belonging to ${targetAgent?.name}? This does not delete projects, files, or other workspace data.`}
+        description={`Delete all deletable conversations belonging to ${targetAgent?.name}? A protected Classroom sync thread may remain. This does not delete projects, files, or other workspace data.`}
         confirmText="Clear Memory"
         cancelText="Cancel"
         variant="danger"

@@ -31,11 +31,25 @@ export const metadata: Metadata = {
       "Six specialized student agents sharing one workspace. Study plans, project milestones, resume drafts — with human approval built in.",
     type: "website",
     url: "/",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "VidyaSarthi — Your personal AI team for college",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "VidyaSarthi — Meet the team behind your next big win",
     description: "Study Coach, Project Guide, Career Scout + 3 more. Free Starter plan.",
+    images: [
+      {
+        url: "/twitter-image",
+        alt: "VidyaSarthi — Your personal AI team for college",
+      },
+    ],
   },
   robots: { index: true, follow: true },
 };

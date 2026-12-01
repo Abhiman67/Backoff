@@ -69,6 +69,24 @@ function lockNavigation(window, allowed) {
 function hideOnClose(window) {
   window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
 }
+function setWorkspaceTitlebarDragRegion(window) {
+  if (process.platform !== 'darwin') return;
+  let insertedStyle;
+  const install = async () => {
+    if (insertedStyle) await window.webContents.removeInsertedCSS(insertedStyle).catch(() => {});
+    insertedStyle = await window.webContents.insertCSS(`
+      .main { padding-top: 44px !important; }
+      .sidebar { padding-top: 38px !important; }
+      .topbar { -webkit-app-region: drag !important; }
+      .topbar .top-actions,
+      .topbar button,
+      .topbar a,
+      .topbar input,
+      .topbar [role="button"] { -webkit-app-region: no-drag !important; }
+    `);
+  };
+  window.webContents.on('dom-ready', () => { void install().catch(() => {}); });
+}
 function showSettings() {
   if (!settings || settings.isDestroyed() || quitting || quitStarted) return;
   settings.show(); settings.focus(); notifyRefresh();
@@ -78,7 +96,16 @@ async function openWorkspace({ refresh = false } = {}) {
   if (workspaceOpening) return workspaceOpening;
   workspaceOpening = (async () => {
     if (!workspace || workspace.isDestroyed()) {
-      workspace = new BrowserWindow({ width: 1280, height: 860, show: false, title: 'VidyaSarthi', webPreferences: { session: desktopSession, preload: path.join(__dirname, 'workspace-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      workspace = new BrowserWindow({
+        width: 1280, height: 860, show: false, title: 'VidyaSarthi',
+        ...(process.platform === 'darwin' ? {
+          titleBarStyle: 'hiddenInset',
+          trafficLightPosition: { x: 16, y: 16 },
+          backgroundColor: '#f7f5f0',
+        } : {}),
+        webPreferences: { session: desktopSession, preload: path.join(__dirname, 'workspace-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+      setWorkspaceTitlebarDragRegion(workspace);
       workspace.webContents.setUserAgent(`${workspace.webContents.getUserAgent()} VidyaSarthiDesktop/${app.getVersion()}`);
       hideOnClose(workspace);
       lockNavigation(workspace, url => { try { return new URL(url).origin === config.origin; } catch { return false; } });

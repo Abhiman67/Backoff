@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isExpired, APPROVAL_TTL_MS, formatTtlRemaining } from "./approvals";
 import { profileSchema, taskCreateSchema, applicationCreateSchema } from "./validations";
 import { PLATFORM_SYSTEM_POLICY } from "./ai";
+import { analyzeCareerResume } from "./career-analysis";
 
 describe("approval expiry and TTL formatting", () => {
   it("expires after TTL", () => {
@@ -90,15 +91,28 @@ describe("document chunking & RAG relevance engine", () => {
 });
 
 describe("career ATS analysis & workspace feedback", () => {
-  it("computes bounded ATS match score based on role requirements", () => {
-    const roleSkills = ["react", "typescript", "html", "css", "testing"];
-    const foundSkills = ["react", "typescript", "html"];
-    const rawScore = (foundSkills.length / roleSkills.length) * 100;
-    const atsScore = Math.min(Math.max(Math.round(rawScore), 10), 98);
+  it("reports actual role keyword coverage without a fabricated score floor or ceiling", () => {
+    const noMatches = analyzeCareerResume("An undergraduate student with varied coursework.", "frontend");
+    const complete = analyzeCareerResume("React TypeScript Next.js Tailwind HTML CSS testing", "frontend");
 
-    expect(atsScore).toBe(60);
-    expect(atsScore).toBeGreaterThanOrEqual(10);
-    expect(atsScore).toBeLessThanOrEqual(98);
+    expect(noMatches.atsScore).toBe(0);
+    expect(noMatches.matchTier).toBe("Developing Match");
+    expect(complete.atsScore).toBe(100);
+    expect(complete.strengths).toHaveLength(6);
+  });
+
+  it("matches whole skill terms and does not claim that JavaScript contains Java", () => {
+    const result = analyzeCareerResume("JavaScript and React are used in this sample.", "backend");
+
+    expect(result.skills).toContain("javascript");
+    expect(result.skills).not.toContain("java");
+    expect(result.atsScore).toBe(0);
+  });
+
+  it("only suggests adding experience after the student has completed it", () => {
+    const result = analyzeCareerResume("React", "frontend");
+
+    expect(result.plan.every((suggestion) => suggestion.includes("only after you have completed the work"))).toBe(true);
   });
 
   it("validates feedback event types", () => {

@@ -35,6 +35,7 @@ Run these checks only with a Google test account that has access to the configur
 4. Open a material link. Connect Google Drive separately and import a supported attachment.
 5. Confirm the imported file appears once in Files & notes, then retry the import and confirm it is not duplicated.
 6. Connect Calendar and confirm read-only events appear in the student workspace.
+7. Open a connected course from Learning/Classroom and verify its assignments, materials, and Study Coach thread load. This course view cannot be fully exercised by the disposable local navigation smoke because it requires a real Classroom OAuth connection.
 
 ## Automatic assignment attachments
 
@@ -50,3 +51,10 @@ See [Vercel Cron Jobs configuration](https://vercel.com/docs/project-configurati
 ## Release record
 
 Record the date, environment, commit, tester, per-section result, failures, and follow-up issues. Do not mark a check complete based only on a successful build or API typecheck.
+
+## Public service status
+
+1. Open `/status` without signing in and confirm the page loads its live check.
+2. Confirm the database state matches `/api/health`; if Redis job execution is configured, confirm the queue state is shown too.
+3. Confirm a failed health endpoint is reported as unavailable and that the page refreshes automatically.
+4. Do not treat this page as historical uptime or incident monitoring; it reports current connectivity only.
