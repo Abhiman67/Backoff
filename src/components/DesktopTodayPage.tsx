@@ -21,7 +21,12 @@ export default function DesktopTodayPage() {
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const response = await workspaceFetch(`/api/desktop/today?limit=${limit}`, { cache: "no-store", signal });
-      if (!response.ok) throw new Error("Today’s plan could not be loaded.");
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        const detail = z.object({ error: z.union([z.string(), z.object({ message: z.string() })]) }).safeParse(body);
+        const message = detail.success ? typeof detail.data.error === "string" ? detail.data.error : detail.data.error.message : `The service returned ${response.status}.`;
+        throw new Error(`Today’s plan could not be loaded. ${message}`);
+      }
       const value = summarySchema.parse(await response.json());
       if (!signal?.aborted) { setSummary(value); setError(""); }
     } catch (cause) { if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "Today’s plan could not be loaded."); }

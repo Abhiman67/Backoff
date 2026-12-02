@@ -20,5 +20,5 @@ export async function todaySummary(ownerId: string, limit = 20, now = new Date()
     ]);
     const serialize = (items: typeof overdue) => items.map(t => ({ id: t.id, title: t.title, dueDate: t.dueDate!.toISOString(), priority: t.priority, externalUrl: t.externalUrl, subjectName: t.subject?.name ?? null, projectName: t.project?.name ?? null }));
     return { date, timeZone, start: start.toISOString(), end: end.toISOString(), refreshedAt: now.toISOString(), progress: { completed, total }, overdue: serialize(overdue), dueToday: serialize(dueToday), sessions: sessions.map(s => ({ id: s.id, title: s.title, subjectId: s.subjectId, scheduledFor: s.scheduledFor!.toISOString(), durationMin: s.durationMin, subjectName: s.subject.name })), counts: { overdue: overdueTotal, dueToday: dueOpenTotal, sessions: sessionTotal }, calendarConnected: Boolean(calendar?.accessTokenEncrypted) };
-  });
+  }, { timeout: 20_000 });
 }
