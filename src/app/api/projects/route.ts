@@ -14,6 +14,15 @@ export const GET = handleApi(async (req, { userId: id }) => {
     });
     return NextResponse.json({ projects: options }, { headers: { "Cache-Control": "private, max-age=15", Vary: "Cookie" } });
   }
+  if (url.searchParams.get("view") === "overview") {
+    const projects = await db.project.findMany({
+      where: { ownerId: id },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: Math.min(take, 3),
+      select: { id: true, name: true, type: true, tasks: { select: { status: true } } },
+    });
+    return NextResponse.json({ projects });
+  }
   const projects = await db.project.findMany({ where: { ownerId: id }, include: { tasks: { take: 100 } }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: take + 1, ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}) });
   const hasMore = projects.length > take;
   if (hasMore) projects.pop();

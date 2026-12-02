@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { TodayPlan } from "@/components/TodayPlan";
+import { workspaceFetch } from "@/lib/workspace/requests";
 
 const taskSchema = z.object({ id: z.string(), title: z.string(), dueDate: z.string(), priority: z.string(), externalUrl: z.string().nullable().nullish().transform(value => value ?? null), subjectName: z.string().nullable().nullish().transform(value => value ?? null), projectName: z.string().nullable().nullish().transform(value => value ?? null) });
 const summarySchema = z.object({
@@ -16,26 +17,21 @@ const summarySchema = z.object({
 export default function DesktopTodayPage() {
   const [summary, setSummary] = useState<z.infer<typeof summarySchema> | null>(null);
   const [error, setError] = useState("");
-  async function load(signal?: AbortSignal) {
+  const [limit, setLimit] = useState(50);
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      if (window.vidyasarthiDesktop) {
-        const result = await window.vidyasarthiDesktop.today();
-        if (!result.ok) throw new Error(result.error);
-        const value = z.object({ state: z.string(), summary: z.unknown().optional(), error: z.string().optional() }).parse(result.value);
-        if (value.state !== "ready" || !value.summary) throw new Error(value.error || "Today’s plan could not be loaded.");
-        const data = summarySchema.parse(value.summary);
-        if (!signal?.aborted) { setSummary(data); setError(""); }
-        return;
-      }
-      const response = await fetch("/api/desktop/today", { cache: "no-store", signal });
+      const response = await workspaceFetch(`/api/desktop/today?limit=${limit}`, { cache: "no-store", signal });
       if (!response.ok) throw new Error("Today’s plan could not be loaded.");
       const value = summarySchema.parse(await response.json());
       if (!signal?.aborted) { setSummary(value); setError(""); }
     } catch (cause) { if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "Today’s plan could not be loaded."); }
-  }
-  useEffect(() => { const controller = new AbortController(); queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); }); return () => controller.abort(); }, []);
+  }, [limit]);
+  useEffect(() => { const controller = new AbortController(); queueMicrotask(() => { if (!controller.signal.aborted) void load(controller.signal); }); return () => controller.abort(); }, [load]);
   if (error) return <main className="p-8" role="alert"><h1>Today</h1><p>{error}</p><button className="button secondary" onClick={() => void load()}>Try again</button></main>;
   if (!summary) return <main className="p-8" aria-live="polite">Loading today’s plan…</main>;
   const tasks = [...summary.overdue, ...summary.dueToday];
-  return <TodayPlan summary={summary} calendarConnected={summary.calendarConnected} tasks={tasks} sessions={summary.sessions} />;
+  const hasMore = summary.counts.overdue > limit || summary.counts.dueToday > limit || summary.counts.sessions > limit;
+  return <><TodayPlan key={`${limit}:${summary.refreshedAt}`} summary={summary} calendarConnected={summary.calendarConnected} tasks={tasks} sessions={summary.sessions} onRefresh={() => void load()} />
+    {hasMore && limit < 1000 && <button type="button" className="button secondary sm" onClick={() => setLimit(current => Math.min(current + 50, 1000))}>Show more due items</button>}
+  </>;
 }

@@ -41,7 +41,7 @@ function taskPriority(value: string): TaskDraft["priority"] {
   return "medium";
 }
 
-export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, calendarConnected, summary }: { summary: Awaited<ReturnType<typeof todaySummary>>; tasks: TaskItem[]; sessions: RevisionItem[]; calendarConnected: boolean }) {
+export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, calendarConnected, summary, onRefresh }: { summary: Awaited<ReturnType<typeof todaySummary>>; tasks: TaskItem[]; sessions: RevisionItem[]; calendarConnected: boolean; onRefresh?: () => void }) {
   const router = useRouter();
   const [tasks, setTasks] = useState(initialTasks);
   const [sessions, setSessions] = useState(initialSessions);
@@ -99,6 +99,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       }]);
       setTitle("");
       router.refresh();
+      onRefresh?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add this task.");
     } finally {
@@ -118,6 +119,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       });
       if (!response.ok) throw new Error("Could not update this task. It has been restored.");
       router.refresh();
+      onRefresh?.();
     } catch (cause) {
       setTasks(previous);
       setError(cause instanceof Error ? cause.message : "Could not update this task.");
@@ -151,6 +153,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
         : current.filter((item) => item.id !== updated.id));
       setEditingTaskId(null);
       router.refresh();
+      onRefresh?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save this task.");
     } finally {
@@ -170,6 +173,7 @@ export function TodayPlan({ tasks: initialTasks, sessions: initialSessions, cale
       });
       if (!response.ok) throw new Error("Could not update this study session. It has been restored.");
       router.refresh();
+      onRefresh?.();
     } catch (cause) {
       setSessions(previous);
       setError(cause instanceof Error ? cause.message : "Could not update this study session.");

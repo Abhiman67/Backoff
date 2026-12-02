@@ -30,7 +30,7 @@ export default function DesktopOverview() {
 
   async function load(signal?: AbortSignal) {
     try {
-      const paths = ["/api/profile", "/api/tasks?take=20", "/api/projects?take=3", "/api/agents?view=roster", "/api/applications", "/api/files?take=5&view=overview", "/api/files?take=3&view=overview&mimeType=text%2Fmarkdown", "/api/approvals?status=pending&take=5", "/api/activity?take=4", "/api/integrations/classroom"];
+      const paths = ["/api/profile", "/api/tasks?take=20", "/api/projects?take=3&view=overview", "/api/agents?view=roster", "/api/applications", "/api/files?take=5&view=overview", "/api/files?take=3&view=overview&mimeType=text%2Fmarkdown", "/api/approvals?status=pending&take=5", "/api/activity?take=4", "/api/integrations/classroom"];
       const responses = await Promise.all(paths.map(path => workspaceFetch(path, { cache: "no-store", signal })));
       if (responses.some(response => !response.ok)) throw new Error("Some workspace data could not be loaded.");
       const bodies: unknown[] = await Promise.all(responses.map(response => response.json()));
@@ -39,7 +39,7 @@ export default function DesktopOverview() {
         profile: z.object({ user: z.object({ name: z.string() }) }).parse(profile).user,
         tasks: z.object({ tasks: z.array(taskSchema) }).parse(tasks).tasks,
         projects: z.object({ projects: z.array(projectSchema) }).parse(projects).projects,
-        agents: z.object({ agents: z.array(z.object({ id: z.string(), template: z.string() })) }).parse(agents).agents,
+        agents: z.object({ agents: z.array(z.object({ id: z.string(), template: z.string() })) }).parse(agents).agents.slice(0, 6),
         applications: z.object({ applications: z.array(z.object({ status: z.string() })) }).parse(applications).applications,
         files: z.object({ files: z.array(z.object({ id: z.string(), name: z.string(), status: z.string(), size: z.number() })) }).parse(files).files,
         notes: z.object({ files: z.array(z.object({ name: z.string(), mimeType: z.string() })) }).parse(notes).files.filter(file => file.mimeType === "text/markdown"),
