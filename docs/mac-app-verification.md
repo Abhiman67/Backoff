@@ -1,5 +1,13 @@
 # Mac app verification and release status
 
+## Current local workspace build — 2 December 2026
+
+The current package bundles the signed-in Next.js workspace and serves it from loopback. A packaged-server sweep returned HTTP 200 for all 31 `/app` routes. The stable unsigned package at `release/VidyaSarthi-1.0.0-arm64-unsigned.zip` launched with bundle ID `com.vidyasarthi.desktop`; its signed-in Overview rendered from `127.0.0.1`. The review package also opened Today, agents, Tasks, Projects, Learning, Knowledge, Career, Routines, Settings, Usage, Profile, Audit, and Integrations. The native titlebar spacing was checked in the rebuilt window.
+
+Current checks passed: `npm test` (114), `npm run test:integration` (48), `npm run test:desktop` (17), lint, TypeScript, `git diff --check`, desktop Webpack build, package inspection, and SHA-256 verification. The final unsigned ZIP checksum is `35e2767610badfd23f4ab72c284a5876de9e02d4f6d4171bef1d6f1eb98d1a2c`. On 2 December, the Finder-facing `release/VidyaSarthi.app` opened the signed-in Overview; Electron's background utility process served the local workspace without a separate `exec` app in the running-app inventory. Its ad hoc code seal passed `codesign --verify --deep --strict`. Synthetic live Gemini (`gemini-3.5-flash-lite`) and Codex CLI (`0.172.0`) requests each returned the required marker on 2 December. These provider checks used no student content. Populated Mac CRUD flows, Google OAuth callbacks, billing navigation, and a downloaded signed build remain unverified. The newest hosted API additions also need deployment. An attempted production deployment was rejected by automatic approval review because it would publish all current uncommitted source changes to the shared service without explicit approval for that scope. `security find-identity -v -p codesigning` returned zero valid signing identities, so Developer ID signing and notarization cannot yet run on this Mac.
+
+The sections below record earlier phases and artifacts; their older statements about a remote-rendered workspace and unverified Gemini inference do not describe the current local workspace build. See [the current parity audit](../.audit/mac-parity.md) for route and interaction status.
+
 Implementation and verification ran on 27–28 November 2026. The development host is macOS 15.7.1, arm64. Electron is 45.5.0; the installed Codex CLI is 0.172.0. A specific M1 device and a newer macOS test environment were not available as separately verified targets.
 
 The subsequent [navigation verification](navigation-verification.md) records the 28 November performance fixes and their separate fixture evidence.

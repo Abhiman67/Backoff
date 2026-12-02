@@ -3,8 +3,10 @@ import { db } from "@/lib/db";
 import { PauseAllRoutines } from "@/components/PauseAllRoutines";
 import { NotificationPreferences } from "@/components/NotificationPreferences";
 import { getCurrentUser } from "@/lib/current-user";
+import DesktopSettingsPage from "@/components/DesktopSettingsPage";
 
 export default async function SettingsPage() {
+  if (process.env.NEXT_PUBLIC_VIDYASARTHI_DESKTOP === "1") return <DesktopSettingsPage />;
   const user = await getCurrentUser();
 
   const [agentCount, fileCount, taskCount, subscription] = await Promise.all([

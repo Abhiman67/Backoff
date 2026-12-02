@@ -1,12 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createToday } = require('./today.cjs');
-const summary = { date: '2026-11-27', timeZone: 'Asia/Kolkata', refreshedAt: '2026-11-27T12:00:00Z', end: '2026-11-27T18:30:00Z', overdue: [], dueToday: [], sessions: [], progress: { completed: 30, total: 100 }, counts: { overdue: 0, dueToday: 70, sessions: 0 } };
+const summary = { date: '2026-11-27', timeZone: 'Asia/Kolkata', refreshedAt: '2026-11-27T12:00:00Z', start: '2026-11-26T18:30:00Z', end: '2026-11-27T18:30:00Z', overdue: [], dueToday: [{ id: 'task-1', title: 'Read chapter', dueDate: '2026-11-27T12:00:00Z', priority: 'medium', externalUrl: 'https://classroom.google.com/example', subjectName: 'Physics', projectName: null }], sessions: [], progress: { completed: 30, total: 100 }, counts: { overdue: 0, dueToday: 70, sessions: 0 }, calendarConnected: true };
 const connections = { read: async () => ({}), publicSettings: () => ({ provider: 'gemini', keySaved: true }) };
 test('Today preserves full counts and never exposes credentials', async () => {
   const panel = createToday({ account: async () => ({ id: 'a', name: 'Student', email: 'private' }), service: async () => summary, connections, suspended: () => false });
   const value = await panel.refresh();
   assert.equal(value.summary.progress.total, 100);
+  assert.equal(value.summary.calendarConnected, true);
+  assert.equal(value.summary.dueToday[0].externalUrl, 'https://classroom.google.com/example');
+  assert.equal(value.summary.dueToday[0].subjectName, 'Physics');
   assert.equal(value.configured, 'Gemini key saved');
   assert.deepEqual(value.user, { name: 'Student' });
 });

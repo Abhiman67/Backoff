@@ -3,7 +3,7 @@ import { workspaceFetch } from "@/lib/workspace/requests";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { signOut } from "next-auth/react";
+import { signOut } from "@/lib/desktop/sign-out";
 
 const crumbs: Record<string, string> = {
   "/app": "Overview",
@@ -385,7 +385,7 @@ function WorkspaceTopbar({ account, path }: { account: Account; path: string }) 
                   <button
                     onClick={async () => {
                       setUserMenuOpen(false);
-                      await signOut({ callbackUrl: "/" });
+                      await signOut();
                     }}
                     style={{
                       width: "100%",

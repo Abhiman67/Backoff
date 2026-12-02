@@ -19,10 +19,13 @@ export const desktopChatSnapshot = z.object({
 export type DesktopChatSnapshot = z.infer<typeof desktopChatSnapshot>;
 export type DesktopResult<T> = { ok: true; value: T } | { ok: false; error: string };
 export type WorkspaceDesktopBridge = {
+  connect: () => Promise<DesktopResult<unknown>>;
   submit: (value: { conversationId: string; request: ConversationTurnRequest }) => Promise<DesktopResult<{ turn: { id: string; status: string; executor: "desktop" } }>>;
   snapshot: (conversationId: string) => Promise<DesktopResult<DesktopChatSnapshot | null>>;
   recover: (conversationId: string) => Promise<DesktopResult<DesktopChatSnapshot | null>>;
   cancel: (conversationId: string) => Promise<DesktopResult<boolean>>;
+  today: () => Promise<DesktopResult<unknown>>;
+  disconnect: () => Promise<DesktopResult<boolean>>;
   onUpdate: (callback: (value: DesktopChatSnapshot) => void) => () => void;
 };
 declare global { interface Window { vidyasarthiDesktop?: WorkspaceDesktopBridge } }

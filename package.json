@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "prisma generate && next build",
     "build:vercel": "npm run db:pg-sync && prisma generate --schema prisma/postgres/schema.prisma && next build",
+    "build:desktop": "prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

@@ -1,8 +1,8 @@
 # Build and install the Mac app
 
-Latest local testing build (28 November): `release/navigation-ready/VidyaSarthi-darwin-arm64/VidyaSarthi.app`, with `release/navigation-ready/VidyaSarthi-1.0.0-arm64-unsigned.zip`. This supersedes the workspace-first local artifact and includes the shutdown race fix. See [navigation and shutdown verification](navigation-verification.md) for hosted deployment, test scope and checksum. The build remains unsigned and not notarized.
+Latest local release candidate (2 December): open `release/VidyaSarthi.app` in Finder. It points to the packaged app at `release/VidyaSarthi-darwin-arm64/VidyaSarthi.app`. The archive is `release/VidyaSarthi-1.0.0-arm64-unsigned.zip`; its SHA-256 is `35e2767610badfd23f4ab72c284a5876de9e02d4f6d4171bef1d6f1eb98d1a2c`. The app has a verified local ad hoc code signature and runs the bundled Next.js server as an Electron utility process, so it does not create a second `exec` Dock app. The ZIP has no Developer ID signature or notarization; it is for local review, not public distribution. The new hosted API changes have not been deployed yet.
 
-VidyaSarthi targets Apple silicon M1 and later on macOS Sequoia 15 or later. It connects to a separately deployed workspace service. It does not bundle Next.js, a database, an offline model, or Codex CLI.
+VidyaSarthi targets Apple silicon M1 and later on macOS Sequoia 15 or later. It bundles the signed-in Next.js workspace and serves its pages locally. Account data, sign-in, integrations, and APIs still use the configured hosted service. It does not bundle a database, an offline model, or Codex CLI.
 
 ## Build an unsigned review artifact
 
@@ -16,13 +16,13 @@ npm run desktop:inspect
 
 The packaging script pins Electron 45.5.0 and Electron Packager 20.3.0. It stages an explicit runtime allowlist plus Zod, generates the icon from `desktop/icon.cjs`, and creates an arm64 app and ZIP under `release/`. App resources exclude service source, `.env`, databases, test scripts, user settings, keys, and project snapshots. The manifest and SHA-256 file accompany the ZIP.
 
-This is a reproducible build process with pinned inputs. ZIP timestamps and signatures can vary; it is not a claim of bit-identical archives. `desktop:inspect` checks the staged runtime allowlist, frozen origin, app identity, main binary architecture, app and helper minimum OS, icon and archive checksum.
+This is a reproducible build process with pinned inputs. ZIP timestamps and signatures can vary; it is not a claim of bit-identical archives. `desktop:inspect` checks the staged runtime allowlist, frozen origin, app identity, main binary architecture, app and helper minimum OS, icon, code signature, and archive checksum.
 
 The review app uses `com.vidyasarthi.desktop.review`, separate app data, the name **VidyaSarthi Review**, and `https://release-review.invalid`. That placeholder cannot connect to an account. The artifact is for package inspection, not student distribution. It has no Developer ID signature or notarization. Electron tooling can add ad-hoc signatures needed for native execution; those are not a distribution signature.
 
 ## Build for the hosted service
 
-Deploy the service's desktop routes and database migrations first, including `20261127120000_profile_timezone`. Set `DESKTOP_APP_ENABLED=true` on that service and configure its authentication origin. Do not run migration commands against a development student's database merely to build the Mac bundle.
+Deploy the service's desktop routes and database migrations first, including `20261127120000_profile_timezone`. The newest desktop Overview, task count, and Google profile linking changes also require their hosted API routes to be deployed. Set `DESKTOP_APP_ENABLED=true` on that service and configure its authentication origin. Do not run migration commands against a development student's database merely to build the Mac bundle.
 
 Supply the actual trusted HTTPS origin at build time:
 
@@ -30,7 +30,7 @@ Supply the actual trusted HTTPS origin at build time:
 VIDYASARTHI_RELEASE_ORIGIN=https://your-deployed-service.example npm run desktop:package
 ```
 
-The packaged app reads its frozen `desktop/release-config.json`; a launch-time environment variable cannot redirect it to another service. Development uses `VIDYASARTHI_SERVICE_URL` and separate persistent sessions. The release identity is `com.vidyasarthi.desktop`, and its minimum OS is 15.0 for the app and helper apps. Keep that identity and the signing team stable across updates.
+The packaged app reads its frozen `desktop/release-config.json`; a launch-time environment variable cannot redirect it to another service. Development uses `VIDYASARTHI_SERVICE_URL` and separate persistent sessions. The release identity is `com.vidyasarthi.desktop`, and its minimum OS is 15.0 for the app and helper apps. Keep that identity and the signing team stable across updates. The package contains a local Next.js standalone server; Electron starts it on loopback and proxies `/api/*` through the paired session.
 
 ## Sign and notarize
 

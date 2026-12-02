@@ -1,4 +1,5 @@
 const MUTATION_EVENT = "workspace-data-changed";
+export const DESKTOP_SESSION_EXPIRED_EVENT = "desktop-session-expired";
 
 export function onWorkspaceChange(listener: () => void) {
   window.addEventListener(MUTATION_EVENT, listener);
@@ -17,6 +18,9 @@ export async function workspaceFetch(input: RequestInfo | URL, init?: RequestIni
   try {
     const response = await fetch(input, init);
     if (response.status === 401 || response.status === 403) changed();
+    if (response.status === 401 && typeof window !== "undefined" && window.vidyasarthiDesktop) {
+      window.dispatchEvent(new Event(DESKTOP_SESSION_EXPIRED_EVENT));
+    }
     return response;
   } finally {
     if (writing) changed();

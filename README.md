@@ -43,9 +43,9 @@ bun run dev
 
 Open <http://localhost:3000>. Set `AUTH_SECRET` in `.env` before signing in. `ALLOW_MOCK_AI="true"` allows local use without an AI provider. Set it to `false` after you configure a supported provider.
 
-## Mac desktop prototype
+## Mac desktop app
 
-The first Electron development proof supports browser account pairing and desktop-owned Gemini or read-only Codex requests. See [`docs/desktop.md`](docs/desktop.md) for setup, verification, and current limits.
+The Electron app bundles the signed-in Next.js workspace, runs its pages locally, and uses the hosted service for account data and APIs. It supports browser account pairing, a menu bar Today panel, and desktop-owned Gemini or Codex requests. See [`docs/desktop-release.md`](docs/desktop-release.md) for the current local package and release requirements.
 
 ## Google integrations
 
@@ -105,4 +105,4 @@ See [`docs/README.md`](docs/README.md) for active guides and archived plans. `de
 
 Copyright © 2026 Abhishek. This project uses the ISC License. See `package.json`.
 
-Mac app delivery: see [desktop AI capabilities](docs/desktop-capabilities.md), [arm64 packaging and installation](docs/desktop-release.md), and [verification evidence](docs/mac-app-verification.md). The app targets macOS 15+, uses the saved Mac provider for supported interactive AI, and includes a timezone-aware Today panel. Routines and ingestion retain their explicitly documented hosted paths. The available review build is unsigned and uses a placeholder origin; a distributable release requires the deployed origin and Apple signing/notarization inputs.
+Mac app delivery: see [desktop AI capabilities](docs/desktop-capabilities.md), [arm64 packaging and installation](docs/desktop-release.md), and [verification evidence](docs/mac-app-verification.md). The app targets macOS 15+, uses the saved Mac provider for supported interactive AI, and includes a timezone-aware Today panel. Routines and ingestion retain their explicitly documented hosted paths. The current local release candidate points at the hosted service but remains unsigned; public distribution requires Apple signing and notarization.

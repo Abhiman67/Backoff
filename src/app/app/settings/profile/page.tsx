@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { z } from "zod";
-import { linkGoogleAccount } from "./google-actions";
 
 const emptyForm = {
   timeZone: "UTC",
@@ -58,7 +57,7 @@ export default function ProfileSettings() {
       try {
         const response = await workspaceFetch("/api/profile", { signal: controller.signal, cache: "no-store" });
         if (response.status === 401) {
-          router.push("/login");
+          if (!window.vidyasarthiDesktop) router.push("/login");
           return;
         }
         if (!response.ok) throw new Error("Profile unavailable");
@@ -126,17 +125,17 @@ export default function ProfileSettings() {
       </div>
 
       {google.available && (
-        <form action={linkGoogleAccount} className="panel mb-4">
+        <section className="panel mb-4">
 
           <h2 className="text-base font-bold">Google sign-in</h2>
           {google.linked ? <p className="text-sm text-muted">Google is linked to this account.</p> : (
             <>
               <p className="mb-3 text-sm text-muted">Use Google to sign in to this workspace.</p>
-              <button type="submit" className="button secondary sm">Link Google account</button>
+              <form action="/api/auth/google/link" method="post"><button type="submit" className="button secondary sm">Link Google account</button></form>
             </>
           )}
           {linkError && <p role="alert" className="mt-3 text-sm">{linkError}</p>}
-        </form>
+        </section>
       )}
 
       <form onSubmit={save} onChange={() => {

@@ -8,10 +8,12 @@ import { ClassroomDashboard } from "@/components/ClassroomDashboard";
 import { FocusTask } from "@/components/FocusTask";
 import { QuickCapture } from "@/components/QuickCapture";
 import { Recommendations } from "@/components/Recommendations";
+import DesktopOverview from "@/components/DesktopOverview";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 export default async function AppHome() {
+  if (process.env.NEXT_PUBLIC_VIDYASARTHI_DESKTOP === "1") return <DesktopOverview />;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!user.profile?.onboardingDone) redirect("/onboarding");

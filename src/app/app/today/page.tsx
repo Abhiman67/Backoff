@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { TodayPlan } from "@/components/TodayPlan";
 import { getCurrentUser } from "@/lib/current-user";
 import { todaySummary } from "@/lib/today";
+import DesktopTodayPage from "@/components/DesktopTodayPage";
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ limit?: string }> }) {
+  if (process.env.NEXT_PUBLIC_VIDYASARTHI_DESKTOP === "1") return <DesktopTodayPage />;
   const requested = Number((await searchParams).limit);
   const limit = Number.isSafeInteger(requested) && requested >= 50 ? Math.min(requested, 1000) : 50;
   const user = await getCurrentUser();

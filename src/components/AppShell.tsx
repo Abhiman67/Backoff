@@ -1,15 +1,17 @@
+"use client";
 import Link from "next/link";
 import { WorkspaceDataProvider } from "./WorkspaceData";
 import { LogoMark } from "@/components/Logo";
-import { cookies } from "next/headers";
-import { signOut } from "@/auth";
+import { signOut } from "@/lib/desktop/sign-out";
 import Topbar from "./Topbar";
 import { SideNav, MobileNav } from "./SideNav";
 import SidebarUpgrade from "./SidebarUpgrade";
 
-export default async function AppShell({ children, account }: {
+export default function AppShell({ children, account, initialDismissed = false, desktop = false }: {
   children: React.ReactNode;
   account: { id: string; name: string; email: string };
+  initialDismissed?: boolean;
+  desktop?: boolean;
 }) {
   const { email } = account;
   const name = account.name.trim() || email;
@@ -17,12 +19,9 @@ export default async function AppShell({ children, account }: {
     ? name.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase()
     : email.slice(0, 2).toUpperCase();
 
-  const cookieStore = await cookies();
-  const initialDismissed = cookieStore.get("backoff_upgrade_dismissed")?.value === "true";
-
   return (
     <WorkspaceDataProvider key={account.id}>
-    <div className="dash-layout">
+    <div className={desktop ? "dash-layout desktop-dash-layout" : "dash-layout"}>
       <aside className="sidebar">
         <div className="sidebar-main">
           <Link href="/app" className="brand">
@@ -46,10 +45,7 @@ export default async function AppShell({ children, account }: {
               </div>
             </Link>
             <form
-              action={async () => {
-                "use server";
-                await signOut({ redirectTo: "/" });
-              }}
+              onSubmit={event => { event.preventDefault(); void signOut(); }}
             >
               <button
                 type="submit"

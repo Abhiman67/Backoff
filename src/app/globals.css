@@ -153,6 +153,7 @@ body {
   overflow: hidden;
   z-index: 20;
 }
+.desktop-dash-layout .sidebar { padding-top: 38px; }
 .sidebar .brand {
   display: flex;
   align-items: center;

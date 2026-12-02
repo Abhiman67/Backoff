@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.VIDYASARTHI_DESKTOP_BUILD === "1" ? { output: "standalone" as const } : {}),
   serverExternalPackages: ["@napi-rs/canvas", "tesseract.js", "pdfjs-dist"],
   outputFileTracingExcludes: { "/*": ["./storage/**", "./prisma/*.db*"] },
   outputFileTracingIncludes: {

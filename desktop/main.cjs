@@ -5,13 +5,15 @@ const { pathToFileURL } = require('node:url');
 const { z } = require('zod');
 const { serviceConfig, operations, trustedSender } = require('./config.cjs');
 const { createToday } = require("./today.cjs");
+const { createWorkspaceData } = require('./workspace-data.cjs');
+const { startLocalWorkspace } = require('./local-workspace.cjs');
 const { createConnections } = require('./connections.cjs');
 const providers = require('./providers.cjs');
 const { createProjects } = require('./projects.cjs');
 const { createWorkspaceChat, submitSchema, conversationSchema } = require('./workspace-chat.cjs');
 
-let todayWindow, today, todayDebounce, workspaceOpening;
-let settings, workspace, desktopSession, config, connections, tray, active, pairing, connectionController, connectionTask, workspaceChat, projects;
+let todayWindow, today, todayDebounce, workspaceOpening, localWorkspace;
+let settings, workspace, desktopSession, config, workspaceOrigin, connections, tray, active, pairing, connectionController, connectionTask, workspaceChat, workspaceData, projects;
 let connectionBusy = false, disconnecting = false, suspended = false, quitting = false, quitStarted = false;
 let lastCodexStatus = { kind: 'unchecked' }, lastCodexUser;
 function rememberCodex(userId, status) { lastCodexUser = userId; lastCodexStatus = status; return status; }
@@ -21,16 +23,17 @@ const accountSchema = z.object({ user: z.object({ id: z.string(), email: z.strin
 const inputSchema = z.object({ conversationId: z.string(), system: z.string(), context: z.string(), message: z.string() });
 function progress(message) {
   if (settings && !settings.isDestroyed()) settings.webContents.send('desktop:progress', message);
+  if (workspace && !workspace.isDestroyed()) workspace.webContents.send('workspace:progress', message);
 }
 function notifyRefresh() {
   if (todayWindow && !todayWindow.isDestroyed() && todayWindow.isVisible()) todayWindow.webContents.send("today:refresh");
   if (settings && !settings.isDestroyed()) settings.webContents.send('desktop:refresh');
 }
 const reviewMessage = "This review build cannot sign in. It has no configured workspace service. Use a build created with your real VidyaSarthi website URL.";
-async function service(route, body, signal) {
+async function service(route, body, signal, method) {
   if (releaseConfig?.review) throw new Error(reviewMessage);
   const response = await desktopSession.fetch(`${config.origin}${route}`, {
-    method: body ? 'POST' : 'GET', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    method: method || (body ? 'POST' : 'GET'), redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
     headers: { Origin: config.origin, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -69,23 +72,45 @@ function lockNavigation(window, allowed) {
 function hideOnClose(window) {
   window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
 }
-function setWorkspaceTitlebarDragRegion(window) {
-  if (process.platform !== 'darwin') return;
-  let insertedStyle;
-  const install = async () => {
-    if (insertedStyle) await window.webContents.removeInsertedCSS(insertedStyle).catch(() => {});
-    insertedStyle = await window.webContents.insertCSS(`
-      .main { padding-top: 44px !important; }
-      .sidebar { padding-top: 38px !important; }
-      .topbar { -webkit-app-region: drag !important; }
-      .topbar .top-actions,
-      .topbar button,
-      .topbar a,
-      .topbar input,
-      .topbar [role="button"] { -webkit-app-region: no-drag !important; }
-    `);
+function isWorkspaceUrl(value) {
+  try { const url = new URL(value); return url.origin === workspaceOrigin && (url.pathname === '/app' || url.pathname.startsWith('/app/')); }
+  catch { return false; }
+}
+function lockWorkspaceNavigation(window) {
+  const isProvider = url => url.protocol === 'https:' && ['accounts.google.com', 'checkout.stripe.com', 'billing.stripe.com'].includes(url.hostname);
+  const isCallback = url => url.origin === config.origin && (/^\/api\/integrations\/[a-z-]+\/callback\/?$/.test(url.pathname) || /^\/api\/auth\/callback\/[a-z-]+\/?$/.test(url.pathname));
+  const localUrl = value => {
+    try { const url = new URL(value); return url.origin === workspaceOrigin; } catch { return false; }
   };
-  window.webContents.on('dom-ready', () => { void install().catch(() => {}); });
+  const navigate = (event, value) => {
+    if (localUrl(value)) return;
+    let url;
+    try { url = new URL(value); } catch { event.preventDefault(); return; }
+    if (isProvider(url) || isCallback(url)) return;
+    if (url.origin === config.origin) {
+      event.preventDefault();
+      void window.loadURL(`${workspaceOrigin}${url.pathname}${url.search}${url.hash}`);
+      return;
+    }
+    event.preventDefault();
+  };
+  window.webContents.on('will-navigate', navigate);
+  window.webContents.on('will-redirect', navigate);
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const destination = new URL(url);
+      if (['https:', 'http:'].includes(destination.protocol) && !['localhost', '127.0.0.1', '[::1]'].includes(destination.hostname)) {
+        void shell.openExternal(destination.href);
+      }
+    } catch { /* deny malformed destinations */ }
+    return { action: 'deny' };
+  });
+}
+function isAllowedWorkspaceNavigation(value) {
+  try {
+    const url = new URL(value);
+    return url.origin === workspaceOrigin || url.protocol === 'https:' && ['accounts.google.com', 'checkout.stripe.com', 'billing.stripe.com'].includes(url.hostname);
+  } catch { return false; }
 }
 function showSettings() {
   if (!settings || settings.isDestroyed() || quitting || quitStarted) return;
@@ -100,18 +125,16 @@ async function openWorkspace({ refresh = false } = {}) {
         width: 1280, height: 860, show: false, title: 'VidyaSarthi',
         ...(process.platform === 'darwin' ? {
           titleBarStyle: 'hiddenInset',
-          trafficLightPosition: { x: 16, y: 16 },
+          trafficLightPosition: { x: 20, y: 20 },
           backgroundColor: '#f7f5f0',
         } : {}),
         webPreferences: { session: desktopSession, preload: path.join(__dirname, 'workspace-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
       });
-      setWorkspaceTitlebarDragRegion(workspace);
-      workspace.webContents.setUserAgent(`${workspace.webContents.getUserAgent()} VidyaSarthiDesktop/${app.getVersion()}`);
       hideOnClose(workspace);
-      lockNavigation(workspace, url => { try { return new URL(url).origin === config.origin; } catch { return false; } });
+      lockWorkspaceNavigation(workspace);
       refresh = true;
     }
-    if (refresh || !workspace.webContents.getURL().startsWith(config.origin + '/')) await workspace.loadURL(`${config.origin}/app`);
+    if (refresh || !isWorkspaceUrl(workspace.webContents.getURL())) await workspace.loadURL(`${workspaceOrigin}/app`);
     if (quitting || quitStarted || workspace.isDestroyed()) return;
     workspace.show(); workspace.focus();
     if (settings && !settings.isDestroyed()) settings.hide();
@@ -120,12 +143,7 @@ async function openWorkspace({ refresh = false } = {}) {
 }
 async function showPrimaryWindow() {
   if (!settings || settings.isDestroyed() || !desktopSession || quitting || quitStarted) return;
-  try {
-    await account();
-    if (quitting || quitStarted) return;
-    await openWorkspace();
-  }
-  catch (error) { if (error.code !== 'SIGNED_OUT') progress(error.message); showSettings(); }
+  await openWorkspace();
 }
 async function connect() {
   available();
@@ -216,7 +234,7 @@ const handlers = {
   disconnect: async () => {
     if (disconnecting || connectionBusy) throw new Error('Wait for the current connection change to finish.');
     disconnecting = true;
-    try { today?.invalidate(); todayWindow?.webContents.send("today:refresh"); await cancelAndWait(); await desktopSession.clearStorageData(); projects.revoke(); lastCodexStatus = { kind: 'unchecked' }; if (workspace && !workspace.isDestroyed()) workspace.destroy(); showSettings(); }
+    try { today?.invalidate(); todayWindow?.webContents.send("today:refresh"); await cancelAndWait(); await desktopSession.clearStorageData(); await workspaceData.clear(); projects.revoke(); lastCodexStatus = { kind: 'unchecked' }; if (workspace && !workspace.isDestroyed()) workspace.destroy(); showSettings(); }
     finally { disconnecting = false; notifyRefresh(); }
     return true;
   },
@@ -309,7 +327,7 @@ const handlers = {
 };
 
 const releaseConfig = app.isPackaged ? require('./release-config.json') : null;
-app.setName(app.isPackaged ? releaseConfig.review ? 'VidyaSarthi Review' : 'VidyaSarthi' : 'VidyaSarthi Development');
+app.setName(app.isPackaged ? releaseConfig.appName || (releaseConfig.review ? 'VidyaSarthi Review' : 'VidyaSarthi') : 'VidyaSarthi Development');
 app.setPath('userData', (!app.isPackaged || releaseConfig.review) && process.env.VIDYASARTHI_USER_DATA ? process.env.VIDYASARTHI_USER_DATA : path.join(app.getPath('appData'), app.name));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else {
@@ -323,11 +341,12 @@ else {
     event.preventDefault();
     if (quitStarted) return;
     quitStarted = true;
-    cancelAndWait().finally(() => { quitting = true; tray?.destroy(); app.quit(); });
+    cancelAndWait().then(() => localWorkspace?.stop()).finally(() => { quitting = true; tray?.destroy(); app.quit(); });
   });
   app.whenReady().then(async () => {
     config = serviceConfig({ packaged: app.isPackaged, serviceUrl: app.isPackaged ? releaseConfig.origin : process.env.VIDYASARTHI_SERVICE_URL });
     connections = createConnections({ root: app.getPath('userData'), origin: config.origin, safeStorage });
+    workspaceData = createWorkspaceData({ root: app.getPath('userData'), safeStorage, account, service });
     projects = createProjects({ root: app.getPath('userData'), origin: config.origin, safeStorage, progress,
       runCodex: async request => {
         const user = await account(request.signal);
@@ -345,7 +364,14 @@ else {
       refresh: notifyRefresh,
     });
     desktopSession = session.fromPartition(config.partition);
-    today = createToday({ account, service, connections, codexState: userId => userId === lastCodexUser ? lastCodexStatus.kind : "unchecked", suspended: () => suspended || disconnecting });
+    if (releaseConfig?.localWorkspace) {
+      const webRoot = app.isPackaged
+        ? path.join(process.resourcesPath, 'app.asar.unpacked/desktop/web')
+        : path.join(__dirname, '../.next/standalone');
+      localWorkspace = await startLocalWorkspace({ webRoot, session: desktopSession, serviceOrigin: config.origin });
+      workspaceOrigin = localWorkspace.origin;
+    } else workspaceOrigin = config.origin;
+    today = createToday({ account, service, connections, workspaceData, codexState: userId => userId === lastCodexUser ? lastCodexStatus.kind : "unchecked", suspended: () => suspended || disconnecting });
     const todayPage = path.join(__dirname, 'ui/today.html'), todayUrl = pathToFileURL(todayPage).href;
     todayWindow = new BrowserWindow({ width: 400, height: 650, show: false, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, title: 'VidyaSarthi Today', webPreferences: { preload: path.join(__dirname, 'today-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
     hideOnClose(todayWindow); lockNavigation(todayWindow, url => url === todayUrl);
@@ -354,7 +380,14 @@ else {
     todayWindow.webContents.session.setPermissionCheckHandler(() => false);
     for (const name of ['refresh', 'workspace', 'settings']) ipcMain.handle(`today:${name}`, async (event, payload) => {
       if (!trustedSender(event, todayWindow, todayUrl) || payload !== undefined) throw new Error('Untrusted Today request.');
-      if (name === 'refresh') return today.refresh();
+      if (name === 'refresh') {
+        const cached = await today.cached();
+        if (!cached) return today.refresh();
+        void today.refresh().then(value => {
+          if (todayWindow && !todayWindow.isDestroyed() && todayWindow.isVisible()) todayWindow.webContents.send('today:data', value);
+        });
+        return cached;
+      }
       todayWindow.hide();
       if (name === 'workspace') return openWorkspace();
       showSettings();
@@ -363,7 +396,7 @@ else {
     desktopSession.webRequest.onCompleted(details => {
       if (details.method === 'GET' || details.statusCode >= 400) return;
       const url = new URL(details.url);
-      if (url.origin === config.origin && /^\/api\/(?:tasks|subjects|assignments|profile|auth)(?:\/|$)/.test(url.pathname)) {
+      if (url.origin === config.origin && /^\/api\/(?:tasks|subjects|assignments|projects|agents|notes|career|applications|responsibilities|notifications|approvals|files|profile|auth|integrations)(?:\/|$)/.test(url.pathname)) {
         today.invalidate(); clearTimeout(todayDebounce); todayDebounce = setTimeout(notifyRefresh, 250);
       }
     });
@@ -376,18 +409,21 @@ else {
     settings.webContents.session.setPermissionCheckHandler(() => false);
     for (const [name, schema] of Object.entries(operations)) {
       ipcMain.handle(`desktop:${name}`, async (event, payload) => {
-        if (!trustedSender(event, settings, pageUrl)) throw new Error('Untrusted desktop caller.');
+        const isWorkspaceAccountAction = ['connect', 'disconnect'].includes(name) && workspace && !workspace.isDestroyed() && event.sender === workspace.webContents && event.senderFrame === workspace.webContents.mainFrame && isWorkspaceUrl(event.senderFrame.url);
+        if (!trustedSender(event, settings, pageUrl) && !isWorkspaceAccountAction) throw new Error('Untrusted desktop caller.');
         try { return { ok: true, value: await handlers[name](schema.parse(payload)) }; }
         catch (error) { return { ok: false, error: error instanceof z.ZodError ? 'Invalid desktop request.' : error.name === 'AbortError' ? 'Operation cancelled.' : error.message || 'Desktop operation failed.' }; }
       });
     }
-    for (const name of ['submit', 'snapshot', 'recover', 'cancel']) {
+    for (const name of ['submit', 'snapshot', 'recover', 'cancel', 'today']) {
       ipcMain.handle(`workspace:${name}`, async (event, payload) => {
-        let origin;
-        try { origin = new URL(event.senderFrame?.url || '').origin; } catch { origin = ''; }
-        if (!workspace || workspace.isDestroyed() || event.sender !== workspace.webContents || event.senderFrame !== workspace.webContents.mainFrame || origin !== config.origin) throw new Error('Untrusted workspace caller.');
+        if (!workspace || workspace.isDestroyed() || event.sender !== workspace.webContents || event.senderFrame !== workspace.webContents.mainFrame || !isWorkspaceUrl(event.senderFrame.url)) throw new Error('Untrusted workspace caller.');
         try {
           if (name === 'submit') return { ok: true, value: await workspaceChat.submit(submitSchema.parse(payload)) };
+          if (name === 'today') {
+            if (payload !== undefined) throw new Error('Invalid Today request.');
+            return { ok: true, value: await today.refresh() };
+          }
           const { conversationId } = conversationSchema.parse(payload);
           if (name === 'cancel') return { ok: true, value: await workspaceChat.cancel(conversationId) };
           return { ok: true, value: await workspaceChat[name](conversationId) };
@@ -411,7 +447,13 @@ else {
     powerMonitor.on('suspend', () => { suspended = true; today?.invalidate(); active?.controller.abort(); pairing?.controller.abort(); connectionController?.abort(); notifyRefresh(); });
     powerMonitor.on('resume', () => { suspended = false; progress('Mac resumed. Review interrupted work before starting again.'); notifyRefresh(); });
     await settings.loadFile(page);
-    await showPrimaryWindow();
-  }).catch(() => { dialog.showErrorBox('Could not start VidyaSarthi', 'Check VIDYASARTHI_SERVICE_URL and the desktop setup instructions.'); quitting = true; app.quit(); });
+    await openWorkspace();
+  }).catch(error => {
+    console.error('Could not start VidyaSarthi:', error);
+    void localWorkspace?.stop();
+    dialog.showErrorBox('Could not start VidyaSarthi', error instanceof Error ? error.message : 'Check the desktop setup and service connection.');
+    quitting = true;
+    app.quit();
+  });
   app.on('window-all-closed', () => {});
 }

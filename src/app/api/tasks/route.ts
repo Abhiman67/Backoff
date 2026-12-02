@@ -6,6 +6,10 @@ import { handleApi, invalid, notFound } from "@/lib/api";
 export const GET = handleApi(async (req, { userId: id }) => {
   const { searchParams } = new URL(req.url);
   const projectId = searchParams.get("projectId");
+  if (searchParams.get("view") === "count") {
+    const count = await db.task.count({ where: { ownerId: id, ...(projectId ? { projectId } : {}) } });
+    return NextResponse.json({ count });
+  }
   const take = Math.min(Math.max(Number(searchParams.get("take") || 50), 1), 100);
   const cursor = searchParams.get("cursor");
   const tasks = await db.task.findMany({

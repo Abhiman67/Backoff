@@ -61,6 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session;
     },
     authorized({ auth, request }) {
+      if (process.env.VIDYASARTHI_DESKTOP_BUILD === "1") return true;
       const { pathname } = request.nextUrl;
       if (pathname.startsWith("/app") || pathname.startsWith("/onboarding")) {
         return !!auth?.user;
