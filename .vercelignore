@@ -1,8 +1,8 @@
-release/
-desktop/
-.audit/
-.env
-.env.*
-storage/
+/release/
+/desktop/
+/.audit/
+/.env
+/.env.*
+/storage/
 *.db
 *.db-journal
