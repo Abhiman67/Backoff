@@ -39,13 +39,16 @@ test('Gemini discovery includes only supported text models and follows paginatio
   global.fetch = async (url, options) => {
     requests.push({ url: String(url), options });
     return Response.json(requests.length === 1 ? { models: [
+      { name: 'models/gemini-2.5-flash-preview-tts', displayName: 'Speech', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/gemini-text', displayName: 'Text', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.5-flash-lite', displayName: 'Flash Lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.1-flash-lite-image', displayName: 'Image', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/embedding', supportedGenerationMethods: ['embedContent'] },
       { name: 'models/../../invalid', supportedGenerationMethods: ['generateContent'] },
     ], nextPageToken: 'next' } : { models: [{ name: 'models/gemini-other', supportedGenerationMethods: ['generateContent'] }] });
   };
   try {
-    assert.deepEqual((await providers.geminiModels({ key: 'secret-test-key' })).map(item => item.id), ['gemini-text', 'gemini-other']);
+    assert.deepEqual((await providers.geminiModels({ key: 'secret-test-key' })).map(item => item.id), ['gemini-3.5-flash-lite', 'gemini-text', 'gemini-other']);
     assert.equal(requests.length, 2);
     assert.ok(requests[1].url.includes('pageToken=next'));
     assert.ok(requests.every(request => !request.url.includes('secret-test-key') && request.options.headers['x-goog-api-key'] === 'secret-test-key'));

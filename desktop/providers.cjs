@@ -49,6 +49,7 @@ async function codex({ input, signal, onEvent, onText, executable: preferred }) 
 }
 async function geminiModels({ key, signal }) {
   const models = [];
+  const nonTextModel = /(?:^|[-_])(?:tts|audio|image|transcribe|omni|robotics|computer-use|deep-research|nano-banana|lyria|antigravity)(?:$|[-_])/i;
   let pageToken;
   for (let page = 0; page < 5; page++) {
     const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
@@ -60,12 +61,16 @@ async function geminiModels({ key, signal }) {
     for (const model of data.models) {
       if (!/^models\/[A-Za-z0-9._-]{1,100}$/.test(model.name) || !model.supportedGenerationMethods?.includes('generateContent')) continue;
       const id = model.name.slice(7);
+      if (nonTextModel.test(id)) continue;
       if (!models.some(item => item.id === id)) models.push({ id, name: model.displayName || id });
     }
     pageToken = data.nextPageToken;
     if (!pageToken) break;
   }
   if (!models.length) throw new Error('This key returned no models that support text generation.');
+  const preferred = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash-lite'];
+  const recommended = preferred.find(id => models.some(model => model.id === id));
+  if (recommended) models.unshift(models.splice(models.findIndex(model => model.id === recommended), 1)[0]);
   return models.slice(0, 200);
 }
 
