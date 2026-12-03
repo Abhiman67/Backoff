@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { serviceConfig } = require('./config.cjs');
+const isEnvironmentFile = source => /(?:^|[\\/])\.env(?:$|\.)/i.test(source);
 const runtimeFiles = ['main.cjs', 'config.cjs', 'local-workspace.cjs', 'connections.cjs', 'preload.cjs', 'workspace-preload.cjs', 'workspace-chat.cjs', 'workspace-data.cjs', 'turn-journal.cjs', 'providers.cjs', 'process.cjs', 'streaming.cjs', 'codex-permissions.cjs', 'projects.cjs', 'project-files.cjs', 'today.cjs', 'today-preload.cjs'];
 const uiFiles = ['index.html', 'app.js', 'style.css', 'trayTemplate.png', 'trayTemplate@2x.png', 'today.html', 'today.js', 'today.css'];
 async function build() {
@@ -35,7 +36,7 @@ async function build() {
     for (const file of runtimeFiles) await cp(path.join(__dirname, file), path.join(staging, 'desktop', file));
     for (const file of uiFiles) await cp(path.join(__dirname, 'ui', file), path.join(staging, 'desktop/ui', file));
     const web = path.join(staging, 'desktop/web');
-    await cp(path.join(__dirname, '../.next/standalone'), web, { recursive: true });
+    await cp(path.join(__dirname, '../.next/standalone'), web, { recursive: true, filter: source => !isEnvironmentFile(source) });
     await mkdir(path.join(web, '.next/static'), { recursive: true });
     await cp(path.join(__dirname, '../.next/static'), path.join(web, '.next/static'), { recursive: true });
     try { await cp(path.join(__dirname, '../public'), path.join(web, 'public'), { recursive: true, force: true }); }

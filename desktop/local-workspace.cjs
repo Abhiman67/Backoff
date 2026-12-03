@@ -1,4 +1,5 @@
 const http = require('node:http');
+const { randomBytes } = require('node:crypto');
 const { utilityProcess } = require('electron');
 const { setTimeout: delay } = require('node:timers/promises');
 const { once } = require('node:events');
@@ -103,9 +104,12 @@ function proxyNext(request, response, port) {
 async function startLocalWorkspace({ webRoot, session, serviceOrigin }) {
   const nextPort = await freePort();
   const serverPath = path.join(webRoot, 'server.js');
+  const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'LC_CTYPE']
+    .filter(key => process.env[key])
+    .map(key => [key, process.env[key]]));
   const child = utilityProcess.fork(serverPath, [], {
     cwd: webRoot,
-    env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(nextPort), NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_VIDYASARTHI_DESKTOP: '1', VIDYASARTHI_DESKTOP_BUILD: '1' },
+    env: { ...env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(nextPort), NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_VIDYASARTHI_DESKTOP: '1', VIDYASARTHI_DESKTOP_BUILD: '1', AUTH_SECRET: randomBytes(32).toString('base64url') },
     stdio: ['ignore', 'pipe', 'pipe'],
     serviceName: 'VidyaSarthi Workspace',
   });

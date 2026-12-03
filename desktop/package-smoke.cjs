@@ -18,6 +18,17 @@ async function main() {
       await new Promise(resolve => setTimeout(resolve, 200));
     }
     assert.ok(tabs?.some(t => t.url.endsWith('/ui/index.html')), 'Packaged settings did not load.');
+    let workspaceTab;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      workspaceTab = tabs.find(tab => {
+        try { const url = new URL(tab.url); return url.hostname === '127.0.0.1' && url.pathname === '/app'; }
+        catch { return false; }
+      });
+      if (workspaceTab) break;
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    assert.ok(workspaceTab, 'Packaged local workspace did not open.');
     async function connect(tab) {
       const socket = new WebSocket(tab.webSocketDebuggerUrl); sockets.push(socket);
       await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
@@ -27,6 +38,16 @@ async function main() {
     }
     const settings = await connect(tabs.find(t => t.url.endsWith('/ui/index.html')));
     const evaluate = async (send, expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('Packaged JavaScript raised an exception.'); return r.result.value; };
+    const workspace = await connect(workspaceTab);
+    let workspaceState;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const serialized = await evaluate(workspace, 'JSON.stringify({ origin: location.origin, path: location.pathname, body: document.body?.innerText || "" })');
+      if (serialized) { workspaceState = JSON.parse(serialized); if (workspaceState.body.length > 0) break; }
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    assert.ok(workspaceState?.body.length > 0, 'Packaged local workspace rendered an empty page.');
+    assert.match(workspaceState.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal(workspaceState.path, '/app');
     assert.equal(await evaluate(settings, 'typeof require'), 'undefined');
     const state = await evaluate(settings, 'desktopProof.status()'); assert.equal(state.ok, true); assert.equal(state.value.user, null); assert.equal(state.value.origin, 'https://release-review.invalid'); assert.equal(state.value.review, true); assert.equal(state.value.serviceState, 'unconfigured');
     assert.equal(await evaluate(settings, 'document.getElementById("connect").disabled && !document.getElementById("build-notice").hidden'), true);
@@ -36,7 +57,7 @@ async function main() {
     assert.equal(await evaluate(today, 'typeof window.desktopProof'), 'undefined');
     assert.equal((await evaluate(today, 'todayPanel.refresh()')).state, 'unavailable');
     if (process.env.VIDYASARTHI_PACKAGE_SCREENSHOT) { const capture = await settings('Page.captureScreenshot', { format: 'png' }); await writeFile(process.env.VIDYASARTHI_PACKAGE_SCREENSHOT, Buffer.from(capture.data, 'base64')); }
-    console.log('PASS: actual packaged arm64 review executable launched, settings and Today loaded from ASAR, sandboxed bridges remained separate, placeholder service failed visibly. This is a local launch, not downloaded installation or Gatekeeper verification.');
+    console.log('PASS: actual packaged arm64 review executable opened its loopback /app workspace, settings and Today loaded from ASAR, sandboxed bridges remained separate, and the placeholder service failed visibly. This is a local launch, not downloaded installation or Gatekeeper verification.');
   } finally { for (const socket of sockets) socket.close(); child.kill('SIGTERM'); await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]); if (child.exitCode === null) child.kill('SIGKILL'); await rm(root, { recursive: true, force: true }); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

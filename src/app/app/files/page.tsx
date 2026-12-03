@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/Dialog";
 
-type FileRow = { id: string; name: string; status: string; size: number; failureReason?: string | null };
+type FileRow = { id: string; name: string; status: string; size: number; storageKey?: string | null; failureReason?: string | null };
 type StudyAction = "summarize" | "flashcards" | "quiz";
 const studyActions: { action: StudyAction; label: string }[] = [
   { action: "summarize", label: "Summarize" },
@@ -415,6 +415,7 @@ export default function FilesPage() {
                 <p className="files-list-message">This PDF is image-only. Run OCR to extract text for preview and study tools.</p>
               )}
               <div className="file-actions" role="group" aria-label={`Actions for ${f.name}`}>
+                {f.storageKey && <a className="file-action" href={`/api/files/${f.id}?download=1`} download={f.name}>Download</a>}
                 {needsOcr ? (
                   <button type="button" className="file-action file-action-primary" onClick={() => void reprocessFile(f.id)}>Run OCR</button>
                 ) : (

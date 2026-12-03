@@ -4,10 +4,24 @@ import { handleApi, notFound } from "@/lib/api";
 import { enqueue } from "@/lib/jobs/queue";
 import "@/lib/jobs/processors";
 
-export const GET = handleApi<{ id: string }>(async (_req, { userId: ownerId }, params) => {
+export const GET = handleApi<{ id: string }>(async (request, { userId: ownerId }, params) => {
   const { id } = params;
   const file = await db.file.findFirst({ where: { id, ownerId, status: { not: "deleted" } } });
   if (!file) throw notFound("File");
+  if (new URL(request.url).searchParams.get("download") === "1") {
+    if (!file.storageKey) return NextResponse.json({ error: "This file no longer has downloadable content." }, { status: 409 });
+    const { objectStorage } = await import("@/lib/storage");
+    const bytes = await objectStorage.get(file.storageKey);
+    if (!bytes) throw notFound("File content");
+    const safeFilename = file.name.replace(/[\r\n"\\/]/g, "_");
+    const encodedFilename = encodeURIComponent(file.name).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+    return new NextResponse(bytes as BodyInit, { headers: {
+      "Content-Type": file.mimeType || "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodedFilename}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    } });
+  }
   return NextResponse.json({ file });
 });
 

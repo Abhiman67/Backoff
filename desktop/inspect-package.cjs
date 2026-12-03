@@ -9,6 +9,7 @@ async function inspect(manifestPath) {
   const { listPackage, extractFile } = await import('@electron/asar');
   const archive = path.join(manifest.app, 'Contents/Resources/app.asar');
   const files = listPackage(archive);
+  assert.ok(!files.some(file => /(?:^|\/)\.env(?:$|\.)/i.test(file)), 'Packaged app must not contain environment files.');
   const allowed = new Set(['/package.json', '/desktop/release-config.json', ...runtimeFiles.map(f => `/desktop/${f}`), ...uiFiles.map(f => `/desktop/ui/${f}`)]);
   for (const file of files) {
     if (['/desktop', '/desktop/ui', '/desktop/web', '/node_modules'].includes(file) || file.startsWith('/desktop/web/') || file === '/node_modules/zod' || file.startsWith('/node_modules/zod/')) continue;
