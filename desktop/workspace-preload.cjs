@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('vidyasarthiDesktop', {
   connect: () => ipcRenderer.invoke('desktop:connect'),
+  openGoogleLink: () => ipcRenderer.invoke('workspace:openGoogleLink'),
   submit: value => ipcRenderer.invoke('workspace:submit', value),
   snapshot: conversationId => ipcRenderer.invoke('workspace:snapshot', { conversationId }),
   recover: conversationId => ipcRenderer.invoke('workspace:recover', { conversationId }),

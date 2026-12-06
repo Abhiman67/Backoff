@@ -114,14 +114,13 @@ export default function ProfileSettings() {
     setGoogleLinking(true);
     setGoogleLinkError("");
     try {
-      const response = await workspaceFetch("/api/auth/google/link", { method: "POST", headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error("Couldn’t start Google sign-in. Try again.");
-      const { authUrl } = z.object({ authUrl: z.url() }).parse(await response.json());
-      window.location.assign(authUrl);
+      if (!window.vidyasarthiDesktop) throw new Error("Mac connection unavailable.");
+      const result = await window.vidyasarthiDesktop.openGoogleLink();
+      if (!result.ok) throw new Error(result.error);
     } catch {
-      setGoogleLinkError("Couldn’t start Google sign-in. Try again.");
-      setGoogleLinking(false);
+      setGoogleLinkError("Couldn’t open your browser. Reopen the Mac workspace and try again.");
     }
+    setGoogleLinking(false);
   }
 
   if (loadError) return <main className="p-8" role="alert">Couldn’t load your profile. Refresh to try again.</main>;
@@ -150,8 +149,8 @@ export default function ProfileSettings() {
           <h2 className="text-base font-bold">Google sign-in</h2>
           {google.linked ? <p className="text-sm text-muted">Google is linked to this account.</p> : (
             <>
-              <p className="mb-3 text-sm text-muted">Use Google to sign in to this workspace.</p>
-              <form action="/api/auth/google/link" method="post" onSubmit={linkGoogle}><button type="submit" className="button secondary sm" disabled={googleLinking}>{googleLinking ? "Opening Google…" : "Link Google account"}</button></form>
+              <p className="mb-3 text-sm text-muted">Open the website in your browser, sign in to this same account, then link Google there.</p>
+              <form action="/api/auth/google/link" method="post" onSubmit={linkGoogle}><button type="submit" className="button secondary sm" disabled={googleLinking}>{googleLinking ? "Opening browser…" : "Link Google account in browser"}</button></form>
             </>
           )}
           {(linkError || googleLinkError) && <p role="alert" className="mt-3 text-sm">{linkError || googleLinkError}</p>}

@@ -17,8 +17,5 @@ export async function POST(request: Request) {
     maxAge: 600,
   });
   const url = await signIn("google", { redirect: false, redirectTo: "/app/settings/profile?google=linked" });
-  if (request.headers.get("accept")?.includes("application/json")) {
-    return Response.json({ authUrl: url }, { headers: { "Cache-Control": "no-store" } });
-  }
   return Response.redirect(url, 303);
 }

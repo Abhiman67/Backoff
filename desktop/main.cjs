@@ -415,7 +415,7 @@ else {
         catch (error) { return { ok: false, error: error instanceof z.ZodError ? 'Invalid desktop request.' : error.name === 'AbortError' ? 'Operation cancelled.' : error.message || 'Desktop operation failed.' }; }
       });
     }
-    for (const name of ['submit', 'snapshot', 'recover', 'cancel', 'today']) {
+    for (const name of ['submit', 'snapshot', 'recover', 'cancel', 'today', 'openGoogleLink']) {
       ipcMain.handle(`workspace:${name}`, async (event, payload) => {
         if (!workspace || workspace.isDestroyed() || event.sender !== workspace.webContents || event.senderFrame !== workspace.webContents.mainFrame || !isWorkspaceUrl(event.senderFrame.url)) throw new Error('Untrusted workspace caller.');
         try {
@@ -423,6 +423,12 @@ else {
           if (name === 'today') {
             if (payload !== undefined) throw new Error('Invalid Today request.');
             return { ok: true, value: await today.refresh() };
+          }
+          if (name === 'openGoogleLink') {
+            if (payload !== undefined) throw new Error('Invalid Google link request.');
+            await account();
+            await shell.openExternal(`${config.origin}/app/settings/profile`);
+            return { ok: true, value: true };
           }
           const { conversationId } = conversationSchema.parse(payload);
           if (name === 'cancel') return { ok: true, value: await workspaceChat.cancel(conversationId) };
