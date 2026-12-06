@@ -154,7 +154,7 @@ export async function updateWorkspaceTurn(userId: string, value: z.infer<typeof 
     await tx.conversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date() } });
     await tx.usageEvent.create({ data: { ownerId: userId, type: "message" } });
     return { turn: { id: value.turnId, status: "completed", executor: "desktop" } };
-  });
+  }, { timeout: 20_000 });
 }
 
 export async function workspaceFeatureResult(userId: string, conversationId: string, turnId: string) {
