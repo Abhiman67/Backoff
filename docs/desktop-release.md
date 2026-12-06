@@ -73,3 +73,11 @@ Before publishing, test a downloaded release on M1 with macOS 15 and on a newer 
 A window named **VidyaSarthi Review** uses a deliberately nonfunctional placeholder service address. `net::ERR_NAME_NOT_RESOLVED` in an older review build is a service-address failure before authentication, not a rejected password. Review builds now show an explicit notice and disable sign-in. A usable app must be rebuilt with the real trusted hosted origin, and that service must expose the desktop endpoints. Supplying a Gemini key or signing into Codex cannot fix a missing workspace service.
 
 Use `VIDYASARTHI_PACKAGE_OUTPUT` to build into a separate directory when preserving an existing artifact or a running review app.
+
+## Packaged production workspace check (6 December 2026)
+
+A separate unsigned arm64 package was built from the current source with the production origin and a distinct `VidyaSarthi Workspace Check` identity. Package inspection passed. Its running app used `/Users/abhishek/Library/Application Support/VidyaSarthi Workspace Check`, separate from the normal app profile. A disposable production account connected in the packaged settings window; the signed-in workspace rendered from `127.0.0.1` while `/api/*` used the hosted service.
+
+Through the packaged renderer's local API proxy, the test created a task, project, note and career goal. Their populated Tasks, Projects, Knowledge, Career and Today pages rendered the fixture data; Settings also rendered. The hosted account deletion returned success, and a subsequent profile lookup returned `user: null`. The temporary package, test credentials and separate app profile were removed. This check did not use the student's existing account or alter the release ZIP above.
+
+This proves a limited, populated production-paired packaged path. It does not prove all editing, downloads, external integrations, live provider flows inside the packaged app, downloaded installation, or distribution signing. `security find-identity -v -p codesigning` still reported zero valid identities on 6 December.
