@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { z } from "zod";
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
 
 const emptyForm = {
   timeZone: "UTC",
@@ -40,6 +41,8 @@ export default function ProfileSettings() {
   const [savedForm, setSavedForm] = useState<typeof emptyForm | null>(null);
   const [email, setEmail] = useState("");
   const [google, setGoogle] = useState({ available: false, linked: false });
+  const [googleLinking, setGoogleLinking] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [loadError, setLoadError] = useState(false);
 
@@ -104,6 +107,23 @@ export default function ProfileSettings() {
     }
   }
 
+  async function linkGoogle(e: React.FormEvent) {
+    if (!isDesktopWorkspace()) return;
+    e.preventDefault();
+    if (googleLinking) return;
+    setGoogleLinking(true);
+    setGoogleLinkError("");
+    try {
+      const response = await workspaceFetch("/api/auth/google/link", { method: "POST", headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("Couldn’t start Google sign-in. Try again.");
+      const { authUrl } = z.object({ authUrl: z.url() }).parse(await response.json());
+      window.location.assign(authUrl);
+    } catch {
+      setGoogleLinkError("Couldn’t start Google sign-in. Try again.");
+      setGoogleLinking(false);
+    }
+  }
+
   if (loadError) return <main className="p-8" role="alert">Couldn’t load your profile. Refresh to try again.</main>;
   if (!savedForm) return <main className="p-8">Loading profile…</main>;
 
@@ -131,10 +151,10 @@ export default function ProfileSettings() {
           {google.linked ? <p className="text-sm text-muted">Google is linked to this account.</p> : (
             <>
               <p className="mb-3 text-sm text-muted">Use Google to sign in to this workspace.</p>
-              <form action="/api/auth/google/link" method="post"><button type="submit" className="button secondary sm">Link Google account</button></form>
+              <form action="/api/auth/google/link" method="post" onSubmit={linkGoogle}><button type="submit" className="button secondary sm" disabled={googleLinking}>{googleLinking ? "Opening Google…" : "Link Google account"}</button></form>
             </>
           )}
-          {linkError && <p role="alert" className="mt-3 text-sm">{linkError}</p>}
+          {(linkError || googleLinkError) && <p role="alert" className="mt-3 text-sm">{linkError || googleLinkError}</p>}
         </section>
       )}
 
