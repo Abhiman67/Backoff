@@ -55,7 +55,7 @@ See the [Electron Packager options](https://electron.github.io/packager/main/int
 
 ## Install a distributed release
 
-GitHub has an [unsigned review prerelease](https://github.com/Abhiman67/Backoff/releases/tag/v1.0.0-unsigned-review) with the arm64 ZIP and its `.sha256` file. GitHub reports the uploaded ZIP's SHA-256 as `20062bee735e1a4553e60ec1e97c20ac6c3de5fb4ca8c249c3a8da35a6d18de5`. This is not a signed distribution release. A direct asset download timed out during this check, so downloaded installation and Gatekeeper behavior remain unverified. After Developer ID signing and notarization pass, publish a separate signed release and verify both files after downloading them from GitHub.
+GitHub has an [unsigned review prerelease](https://github.com/Abhiman67/VidyaSarthi/releases/tag/v1.0.0-unsigned-review) with the arm64 ZIP and its `.sha256` file. GitHub reports the uploaded ZIP's SHA-256 as `20062bee735e1a4553e60ec1e97c20ac6c3de5fb4ca8c249c3a8da35a6d18de5`. This is not a signed distribution release. A direct asset download timed out during this check, so downloaded installation and Gatekeeper behavior remain unverified. After Developer ID signing and notarization pass, publish a separate signed release and verify both files after downloading them from GitHub.
 
 1. Download the signed, notarized arm64 ZIP from the published download location and verify its SHA-256 against the published checksum.
 2. Expand the archive and move **VidyaSarthi.app** to Applications. Open it normally. A review or unsigned artifact is not a substitute for a Gatekeeper-approved release.
