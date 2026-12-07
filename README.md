@@ -47,6 +47,8 @@ Open <http://localhost:3000>. Set `AUTH_SECRET` in `.env` before signing in. `AL
 
 The Electron app bundles the signed-in Next.js workspace, runs its pages locally, and uses the hosted service for account data and APIs. It supports browser account pairing, a menu bar Today panel, and desktop-owned Gemini or Codex requests. See [`docs/desktop-release.md`](docs/desktop-release.md) for the current local package and release requirements.
 
+The repository remains the combined website and Mac app source. `desktop/` contains the Electron shell and packaging tools; `src/` contains the shared workspace and hosted APIs; `release/` contains local build artifacts and is not committed. A separate copy at `~/Downloads/app` contains the current unsigned app, ZIP, checksum, and a source snapshot. Changes in either source folder do not automatically update the other copy.
+
 ## Google integrations
 
 Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then enable the Classroom API, Drive API, and Calendar API in the same Google Cloud project. Add the callback URLs from `.env.example` to the OAuth client. Add the Classroom material read-only scope to the OAuth consent configuration:
@@ -93,6 +95,8 @@ Vercel uses `npm run build:vercel` through `vercel.json`. Set `DATABASE_URL`, `A
 | `src/lib/integrations` | Google OAuth, Classroom, Drive, Calendar, and provider adapters |
 | `src/lib/jobs` | Inline and Redis job queues and processors |
 | `src/lib/storage` | File storage interface and current local storage driver |
+| `desktop` | Electron shell, menu bar Today panel, packaging and package inspection |
+| `release` | Local Mac builds and ZIPs; ignored by Git |
 | `prisma/schema.prisma` | SQLite schema |
 | `prisma/migrations` | SQLite migration history |
 | `prisma/postgres` | PostgreSQL schema and migration history |
