@@ -11,7 +11,7 @@ Created and maintained by **Abhishek** ([Abhiman67](https://github.com/Abhiman67
 | Run the website locally | [Run locally](#run-locally) |
 | Configure the hosted service | [PostgreSQL and Vercel](#postgresql-and-vercel) |
 | Build or install the Mac app | [Mac release guide](docs/desktop-release.md) |
-| Review the current unsigned Mac copy | `~/Downloads/app/README.md` on the build Mac |
+| Download the Mac review build | [Unsigned prerelease](https://github.com/Abhiman67/Backoff/releases/tag/v1.0.0-unsigned-review) |
 | Check what passed and what remains | [Mac verification record](docs/mac-app-verification.md) |
 
 ## System architecture
@@ -36,7 +36,7 @@ The hosted service owns sign-in, authorization, data, file ingestion, scheduled 
 
 ## Download the Mac app
 
-Mac builds belong on [GitHub Releases](https://github.com/Abhiman67/Backoff/releases), where a release can carry the ZIP and its SHA-256 file. **No public Mac release is published yet.** The current arm64 package in `~/Downloads/app` is an unsigned local review build, not a notarized download. Public distribution requires Developer ID signing, Apple notarization, and installation checks on downloaded artifacts. See the [release guide](docs/desktop-release.md) and [verification record](docs/mac-app-verification.md).
+The [unsigned Mac prerelease](https://github.com/Abhiman67/Backoff/releases/tag/v1.0.0-unsigned-review) has an [arm64 ZIP](https://github.com/Abhiman67/Backoff/releases/download/v1.0.0-unsigned-review/VidyaSarthi-1.0.0-arm64-unsigned.zip) and its [SHA-256 file](https://github.com/Abhiman67/Backoff/releases/download/v1.0.0-unsigned-review/VidyaSarthi-1.0.0-arm64-unsigned.zip.sha256). It targets Apple silicon and macOS 15 or later. **It is not Developer ID signed or notarized.** macOS may block a downloaded copy, and a downloaded installation has not been verified. Use it as a review build, not a general release. See the [release guide](docs/desktop-release.md) and [verification record](docs/mac-app-verification.md).
 
 ## Product scope
 
@@ -83,7 +83,7 @@ Electron bundles the signed-in Next.js workspace and serves it on loopback. The 
 
 This repository contains both the website and Mac app source. `desktop/` holds Electron and packaging code. `src/` holds shared pages and hosted APIs. The current local package is in `~/Downloads/app` on the build Mac, with its checksum and a source snapshot. That snapshot does not sync with this repository.
 
-The current Mac ZIP is unsigned and not notarized. It is for local review, not public distribution. Read the [release guide](docs/desktop-release.md) for installation, signing, and manual updates, and the [capability map](docs/desktop-capabilities.md) for the local and hosted execution boundary.
+The current Mac ZIP is an unsigned review prerelease. Read the [release guide](docs/desktop-release.md) for signing and manual updates, and the [capability map](docs/desktop-capabilities.md) for the local and hosted execution boundary.
 
 ## Google integrations
 
