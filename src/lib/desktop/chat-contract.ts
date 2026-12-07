@@ -21,6 +21,7 @@ export type DesktopResult<T> = { ok: true; value: T } | { ok: false; error: stri
 export type WorkspaceDesktopBridge = {
   connect: () => Promise<DesktopResult<unknown>>;
   openGoogleLink: () => Promise<DesktopResult<boolean>>;
+  openIntegrations: () => Promise<DesktopResult<boolean>>;
   submit: (value: { conversationId: string; request: ConversationTurnRequest }) => Promise<DesktopResult<{ turn: { id: string; status: string; executor: "desktop" } }>>;
   snapshot: (conversationId: string) => Promise<DesktopResult<DesktopChatSnapshot | null>>;
   recover: (conversationId: string) => Promise<DesktopResult<DesktopChatSnapshot | null>>;

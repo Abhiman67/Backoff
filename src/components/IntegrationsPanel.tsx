@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/Dialog";
 import { CLASSROOM_MATERIALS_SCOPE } from "@/lib/integrations/scopes";
+import { isDesktopWorkspace } from "@/lib/desktop/submit-turn";
 
 const google = [
   { id: "classroom", name: "Google Classroom", mark: "Cl", description: "Sync courses, assignments, and links to shared materials." },
@@ -57,6 +58,14 @@ export function IntegrationsPanel() {
     setError("");
     setNotice("");
     try {
+      if (isDesktopWorkspace()) {
+        if (!window.vidyasarthiDesktop) throw new Error("Reopen the Mac workspace to connect Google.");
+        const opened = await window.vidyasarthiDesktop.openIntegrations();
+        if (!opened.ok) throw new Error(opened.error);
+        setNotice(`Connect ${provider.name} in the browser, then refresh this page.`);
+        setOperation(null);
+        return;
+      }
       const response = await workspaceFetch(`/api/integrations/${provider.id}/connect`, { cache: "no-store" });
       const data: unknown = await response.json();
       if (!response.ok) {

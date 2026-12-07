@@ -1,6 +1,6 @@
 "use client";
 import { workspaceFetch } from "@/lib/workspace/requests";
-import { submitConversationTurn } from "@/lib/desktop/submit-turn";
+import { isDesktopWorkspace, submitConversationTurn } from "@/lib/desktop/submit-turn";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -208,6 +208,13 @@ export function ClassroomDashboard({
     setIsConnecting(true);
     setError("");
     try {
+      if (isDesktopWorkspace()) {
+        if (!window.vidyasarthiDesktop) throw new Error("Reopen the Mac workspace to connect Classroom.");
+        const opened = await window.vidyasarthiDesktop.openIntegrations();
+        if (!opened.ok) throw new Error(opened.error);
+        setSyncMessage("Connect Google Classroom in the browser, then refresh this page.");
+        return;
+      }
       const res = await workspaceFetch("/api/integrations/classroom/connect", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message ?? "Google Classroom OAuth is not configured yet.");
