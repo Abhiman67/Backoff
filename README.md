@@ -14,6 +14,30 @@ Created and maintained by **Abhishek** ([Abhiman67](https://github.com/Abhiman67
 | Review the current unsigned Mac copy | `~/Downloads/app/README.md` on the build Mac |
 | Check what passed and what remains | [Mac verification record](docs/mac-app-verification.md) |
 
+## System architecture
+
+The website and Mac app share the signed-in workspace pages. The Mac app serves those pages from a bundled Next.js server on `127.0.0.1`; Electron forwards `/api/*` requests through its paired session to the hosted service. The Mac app does not hold a copy of the production database.
+
+```mermaid
+flowchart LR
+    Browser[Web browser] --> Web[Next.js website on Vercel]
+    Mac[Electron window and menu bar] --> Local[Bundled Next.js workspace on 127.0.0.1]
+    Local --> Proxy[Electron API proxy]
+    Proxy --> API[Hosted API on Vercel]
+    Web --> API
+    API --> DB[(PostgreSQL via Prisma)]
+    API --> Files[(Object storage)]
+    API --> Google[Google Classroom, Drive, Calendar]
+    Mac --> AI[Gemini API or local Codex CLI]
+    Mac --> Folder[Selected local project folder]
+```
+
+The hosted service owns sign-in, authorization, data, file ingestion, scheduled routines, and persistence. Electron owns the local window, menu bar Today panel, AI provider connection, and selected-folder project work. The [capability map](docs/desktop-capabilities.md) records which side runs each study action.
+
+## Download the Mac app
+
+Mac builds belong on [GitHub Releases](https://github.com/Abhiman67/Backoff/releases), where a release can carry the ZIP and its SHA-256 file. **No public Mac release is published yet.** The current arm64 package in `~/Downloads/app` is an unsigned local review build, not a notarized download. Public distribution requires Developer ID signing, Apple notarization, and installation checks on downloaded artifacts. See the [release guide](docs/desktop-release.md) and [verification record](docs/mac-app-verification.md).
+
 ## Product scope
 
 The current codebase includes:

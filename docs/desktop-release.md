@@ -55,6 +55,8 @@ See the [Electron Packager options](https://electron.github.io/packager/main/int
 
 ## Install a distributed release
 
+GitHub's [Releases page](https://github.com/Abhiman67/Backoff/releases) is the intended download location. No public Mac release is published yet. After signing and notarization pass, create a versioned release, attach the arm64 ZIP and its `.sha256` file, then download both from GitHub and check the hash before following the steps below. The current unsigned review ZIP must remain labeled as a review artifact.
+
 1. Download the signed, notarized arm64 ZIP from the published download location and verify its SHA-256 against the published checksum.
 2. Expand the archive and move **VidyaSarthi.app** to Applications. Open it normally. A review or unsigned artifact is not a substitute for a Gatekeeper-approved release.
 3. Choose **Connect in browser**, sign in yourself, and approve the pairing you initiated. The workspace opens automatically and the setup window hides. Later launches reopen the workspace using the saved session.
