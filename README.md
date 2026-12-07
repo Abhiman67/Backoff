@@ -1,8 +1,18 @@
 # VidyaSarthi
 
-VidyaSarthi is a student workspace for coursework, notes, projects, and career preparation. Students can use focused AI agents, organize knowledge as linked Markdown notes, and turn plans into tasks. Google Classroom sync brings in courses and assignments. Students approve actions before anything is sent externally.
+VidyaSarthi is a student workspace for coursework, notes, projects, and career preparation. The website supplies accounts and data. The Mac app runs the signed-in workspace pages locally and calls the same hosted APIs.
 
 Created and maintained by **Abhishek** ([Abhiman67](https://github.com/Abhiman67)).
+
+## Start here
+
+| If you want to… | Read |
+| --- | --- |
+| Run the website locally | [Run locally](#run-locally) |
+| Configure the hosted service | [PostgreSQL and Vercel](#postgresql-and-vercel) |
+| Build or install the Mac app | [Mac release guide](docs/desktop-release.md) |
+| Review the current unsigned Mac copy | `~/Downloads/app/README.md` on the build Mac |
+| Check what passed and what remains | [Mac verification record](docs/mac-app-verification.md) |
 
 ## Product scope
 
@@ -43,11 +53,13 @@ bun run dev
 
 Open <http://localhost:3000>. Set `AUTH_SECRET` in `.env` before signing in. `ALLOW_MOCK_AI="true"` allows local use without an AI provider. Set it to `false` after you configure a supported provider.
 
-## Mac desktop app
+## Mac app and release status
 
-The Electron app bundles the signed-in Next.js workspace, runs its pages locally, and uses the hosted service for account data and APIs. It supports browser account pairing, a menu bar Today panel, and desktop-owned Gemini or Codex requests. See [`docs/desktop-release.md`](docs/desktop-release.md) for the current local package and release requirements.
+Electron bundles the signed-in Next.js workspace and serves it on loopback. The hosted service supplies account data and authenticated APIs. The app has browser account pairing, a menu bar Today panel, Gemini API-key and Codex CLI options, and a selected-folder project workflow.
 
-The repository remains the combined website and Mac app source. `desktop/` contains the Electron shell and packaging tools; `src/` contains the shared workspace and hosted APIs; `release/` contains local build artifacts and is not committed. A separate copy at `~/Downloads/app` contains the current unsigned app, ZIP, checksum, and a source snapshot. Changes in either source folder do not automatically update the other copy.
+This repository contains both the website and Mac app source. `desktop/` holds Electron and packaging code. `src/` holds shared pages and hosted APIs. The current local package is in `~/Downloads/app` on the build Mac, with its checksum and a source snapshot. That snapshot does not sync with this repository.
+
+The current Mac ZIP is unsigned and not notarized. It is for local review, not public distribution. Read the [release guide](docs/desktop-release.md) for installation, signing, and manual updates, and the [capability map](docs/desktop-capabilities.md) for the local and hosted execution boundary.
 
 ## Google integrations
 
@@ -103,10 +115,8 @@ Vercel uses `npm run build:vercel` through `vercel.json`. Set `DATABASE_URL`, `A
 
 ## Documentation
 
-See [`docs/README.md`](docs/README.md) for active guides and archived plans. `design.md` records product and visual intent. The code and this README describe the current implementation.
+See the [documentation index](docs/README.md) for active guides and archived plans. `design.md` records product and visual intent. The code remains the implementation reference.
 
 ## License
 
 Copyright © 2026 Abhishek. This project uses the ISC License. See `package.json`.
-
-Mac app delivery: see [desktop AI capabilities](docs/desktop-capabilities.md), [arm64 packaging and installation](docs/desktop-release.md), and [verification evidence](docs/mac-app-verification.md). The app targets macOS 15+, uses the saved Mac provider for supported interactive AI, and includes a timezone-aware Today panel. Routines and ingestion retain their explicitly documented hosted paths. The current local release candidate points at the hosted service but remains unsigned; public distribution requires Apple signing and notarization.
