@@ -167,13 +167,11 @@ export function IntegrationsPanel() {
                   {needsMaterials && <p className="integration-scope">Reconnect to enable access to course materials.</p>}
                 </div>
                 <div className="integration-actions">
-                  {(!account || needsMaterials) && (
-                    <button className="recommendation-action recommendation-action-primary" type="button" disabled={Boolean(operation)}
-                      aria-label={account ? `Reconnect ${provider.name} for materials` : `Connect ${provider.name}`}
-                      onClick={() => void connect(provider)}>
-                      {connecting ? "Opening Google…" : account ? "Reconnect" : "Connect"}
-                    </button>
-                  )}
+                  <button className="recommendation-action recommendation-action-primary" type="button" disabled={Boolean(operation)}
+                    aria-label={account ? `Reconnect ${provider.name}` : `Connect ${provider.name}`}
+                    onClick={() => void connect(provider)}>
+                    {connecting ? "Opening Google…" : account ? "Reconnect" : "Connect"}
+                  </button>
                   {account && <button type="button" className="file-action" aria-label={`Disconnect ${provider.name}`}
                     disabled={Boolean(operation)} onClick={() => confirmRemoval(provider)}>Disconnect</button>}
                 </div>
